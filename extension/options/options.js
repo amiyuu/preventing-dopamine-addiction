@@ -1,0 +1,278 @@
+// 設定（オンボーディング）とふりかえりダッシュボード。
+(async () => {
+  const C = globalThis.DOPA_CONFIG;
+  const S = globalThis.DOPA_STORE;
+  const K = C.storageKeys;
+  const $ = (sel) => document.querySelector(sel);
+
+  // ---- タブ切替 ----
+  function showTab(name) {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === name));
+  }
+  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+  // ---- 設定フォーム ----
+  const form = $("#form");
+  const TEXT_FIELDS = ["goal", "studyKeywords", "studyUrl", "idealText", "pastEffort", "context", "aiProvider", "apiKey", "model"];
+
+  function fillForm(s) {
+    for (const k of TEXT_FIELDS) form.elements[k].value = s[k] ?? "";
+    form.elements.demoMode.checked = !!s.demoMode;
+    form.elements.enabled.checked = s.enabled !== false;
+    form.elements.shareActivity.checked = s.shareActivity !== false;
+    const sel = form.elements.dailyBudgetMin;
+    const current = S.configuredBudgetMin(s);
+    sel.innerHTML = C.budgetOptions.map((m) => `<option value="${m}">${m === 0 ? "0分（最初から介入する）" : `${m}分`}</option>`).join("");
+    sel.value = String(current);
+    const pending = s.pendingBudget && s.pendingBudget.from > S.todayStr() ? s.pendingBudget : null;
+    $("#budget-pending")?.remove();
+    if (pending) {
+      const note = document.createElement("small");
+      note.id = "budget-pending";
+      note.textContent = `明日（${pending.from}）から ${pending.min}分 に変わります。`;
+      sel.after(note);
+    }
+  }
+
+  function readForm() {
+    const patch = {};
+    for (const k of TEXT_FIELDS) patch[k] = form.elements[k].value.trim();
+    patch.demoMode = form.elements.demoMode.checked;
+    patch.enabled = form.elements.enabled.checked;
+    patch.shareActivity = form.elements.shareActivity.checked;
+    return patch;
+  }
+
+  // 上限：きびしくするのは即時、ゆるめるのは翌日から（その場の気分で上限を上げて逃げられないように）
+  function budgetPatch(s, wantedMin) {
+    const current = S.configuredBudgetMin(s);
+    if (!Number.isFinite(wantedMin) || wantedMin === current) return { dailyBudgetMin: current, pendingBudget: s.pendingBudget && s.pendingBudget.from > S.todayStr() ? s.pendingBudget : null };
+    if (wantedMin < current) return { dailyBudgetMin: wantedMin, pendingBudget: null };
+    return { dailyBudgetMin: current, pendingBudget: { min: wantedMin, from: S.tomorrowStr() } };
+  }
+
+  function validUrl(url) {
+    return /^https?:\/\//i.test(url) || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? !/^(javascript|data|file):/i.test(url) : false;
+  }
+
+  // AI の文言パック（またはテンプレート）の中身を見せる
+  async function renderPack() {
+    const [settings, pack] = await Promise.all([S.getSettings(), S.getPack()]);
+    const c = globalThis.DOPA_COPY.build(settings, pack);
+    const el = $("#pack-preview");
+    el.innerHTML = "";
+    const section = (title, items) => {
+      const h = document.createElement("h4");
+      h.textContent = title;
+      const ul = document.createElement("ul");
+      items.forEach((t) => {
+        const li = document.createElement("li");
+        li.textContent = t;
+        ul.appendChild(li);
+      });
+      el.append(h, ul);
+    };
+    const when = c.source === "ai" && pack?.at ? `（AI 生成：${new Date(pack.at).toLocaleString()}）` : "（テンプレート）";
+    section(`広告の語り手 ${when}`, ["future", "past", "over"].map((k) => `${c.personas[k].title} — ${c.personas[k].body}`));
+    section("通知・チャットの一言", c.nudges);
+    section("「見続ける」ボタンの文言", c.dismissLabels);
+    section("反実仮想の単位", c.units.map((u) => `${u.unit}（1分で${u.perMinute}${u.counter}）`));
+  }
+
+  async function renderContext() {
+    const r = await chrome.runtime.sendMessage({ type: "previewContext" });
+    $("#context-preview").textContent = r?.text || "取得できませんでした";
+  }
+  $("#context-details").addEventListener("toggle", (e) => e.target.open && renderContext());
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const patch = readForm();
+    if (!validUrl(patch.studyUrl)) {
+      $("#saved").textContent = "飛ぶ先は https://〜 か obsidian:// などのアプリ URL を入れてください";
+      return;
+    }
+    const before = await S.getSettings();
+    const wanted = Number(form.elements.dailyBudgetMin.value);
+    const bp = budgetPatch(before, wanted);
+    const next = await S.saveSettings({ ...patch, ...bp, onboarded: true });
+    fillForm(next);
+    $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間 ${wanted}分 は明日から有効です。` : "保存しました。";
+    // 目標や背景が変わったら、AI に広告文を作り直してもらう
+    const changed = ["goal", "idealText", "pastEffort", "context"].some((k) => before[k] !== next[k]);
+    if (next.aiProvider !== "none" && next.apiKey && (changed || !(await S.getPack()))) {
+      $("#saved").textContent = "保存しました。AI があなた向けの広告文を作っています…";
+      const r = await chrome.runtime.sendMessage({ type: "generatePack" });
+      $("#saved").textContent = r?.pack ? "保存しました。広告文を更新しました。" : `保存しました（広告文の生成に失敗：${r?.error || "不明"}）`;
+      renderPack();
+    }
+    setTimeout(() => ($("#saved").textContent = ""), 4000);
+  });
+
+  async function withBusy(btn, fn) {
+    btn.disabled = true;
+    try {
+      await fn();
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("#btn-test").addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      await S.saveSettings(readForm());
+      const r = await chrome.runtime.sendMessage({ type: "testAI" });
+      $("#ai-status").textContent = r?.ok ? "接続できました。" : `接続できませんでした：${r?.error || "不明なエラー"}`;
+    })
+  );
+
+  $("#btn-pack").addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      await S.saveSettings(readForm());
+      $("#ai-status").textContent = "あなた向けの広告文を作っています…";
+      const r = await chrome.runtime.sendMessage({ type: "generatePack" });
+      $("#ai-status").textContent = r?.pack ? "作成しました。次の広告から使われます。" : `作成できませんでした：${r?.error || "不明なエラー"}`;
+      renderPack();
+    })
+  );
+
+  // ---- ダッシュボード ----
+  const fmtMin = (sec) => `${Math.round(sec / 60)}分`;
+  const EVENT_LABELS = {
+    adShown: "偽広告が表示された",
+    adDismissed: "×で閉じて見続けた",
+    invested: "未来へ移動した 🚀",
+    tabClosed: "動画のタブを閉じた",
+    leftTab: "別のタブへ移った",
+    nudgeShown: "通知が届いた",
+    nudgeDismissed: "通知を閉じた",
+    nudgeIgnored: "通知をスルーした",
+    stepDone: "小さな一歩を達成 ✅"
+  };
+  const PERSONA_LABELS = { future: "理想の未来", past: "過去の自分", over: "見すぎた未来" };
+
+  async function renderDashboard() {
+    const [usage, history] = await Promise.all([S.getUsage(), S.getHistory()]);
+
+    $("#s-invested").textContent = usage.invested;
+    $("#s-study").textContent = fmtMin(usage.studySec);
+    $("#s-waste").textContent = fmtMin(usage.wasteSec);
+    $("#s-dismissed").textContent = usage.adDismissed;
+
+    // 未来予想図：投資（学習・移動）が多いほど理想の絵が鮮やかになる
+    const investMin = usage.invested * 15 + usage.studySec / 60 + usage.stepsDone.length * 10;
+    const wasteMin = usage.wasteSec / 60;
+    const ratio = (investMin + 1) / (investMin + wasteMin + 2);
+    $("#img-ideal").style.filter = `saturate(${(0.3 + ratio * 0.9).toFixed(2)})`;
+    // 投資が半分を超えたら理想の絵だけ。下回るほど「見すぎた未来」が濃く重なる
+    $("#img-over").style.opacity = ratio >= 0.5 ? "0" : Math.min(1, (0.5 - ratio) * 2.5).toFixed(2);
+    const caption =
+      ratio > 0.75 ? "理想の未来に、着実に近づいています。" : ratio > 0.5 ? "理想の未来が、少しずつ見えてきました。" : ratio > 0.3 ? "未来の自分が、少し霞んでいます。" : "未来の自分が、画面の向こうに消えかけています。";
+    $("#future-caption").textContent = caption;
+    $("#future-detail").textContent = `今日：未来への投資 ${Math.round(investMin)}分相当 ／ 暇つぶし ${Math.round(wasteMin)}分`;
+
+    // 時間帯分析（過去の日も合算）
+    const total = Array(24).fill(0);
+    for (const day of [...history, usage]) day.hourly?.forEach((v, h) => (total[h] += v));
+    const max = Math.max(...total, 1);
+    $("#hourly").innerHTML = total
+      .map((v, h) => `<div class="bar${h === new Date().getHours() ? " today" : ""}" style="height:${Math.max(2, (v / max) * 100)}%" title="${h}時台：${fmtMin(v)}"></div>`)
+      .join("");
+    const worst = total.indexOf(Math.max(...total));
+    $("#worst-hour").textContent = total[worst] > 0 ? `${worst}時台にいちばん暇つぶしが増えます（${history.length + 1}日分）。この時間の前に、やることを1つ決めておきましょう。` : "まだデータがありません。";
+
+    $("#coaching").textContent = usage.lastCoaching?.text || "まだメッセージはありません。偽広告から学習へ移ったり、「今日をふりかえる」を押すと届きます。";
+
+    await renderSteps(usage);
+    renderFormats(usage);
+
+    const events = usage.events.slice(-15).reverse();
+    $("#events").innerHTML = events.length
+      ? events
+          .map((ev) => {
+            const t = new Date(ev.at);
+            const time = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
+            const d = ev.detail || {};
+            const parts = [C.adFormats[d.format]?.label, PERSONA_LABELS[d.persona]].filter(Boolean);
+            const detail = parts.length ? `（${parts.join(" × ")}）` : "";
+            return `<li><time>${time}</time><span>${EVENT_LABELS[ev.type] || "その他"}${detail}</span></li>`;
+          })
+          .join("")
+      : '<li class="muted">まだありません。</li>';
+  }
+
+  async function renderSteps(usage) {
+    const [settings, pack] = await Promise.all([S.getSettings(), S.getPack()]);
+    const c = globalThis.DOPA_COPY.build(settings, pack);
+    $("#steps-source").textContent = c.source === "ai" ? "AI コーチが提案" : "テンプレート";
+    const ul = $("#steps");
+    ul.innerHTML = "";
+    for (const step of c.nextSteps) {
+      const li = document.createElement("li");
+      const label = document.createElement("label");
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = usage.stepsDone.includes(step.text);
+      cb.addEventListener("change", () => chrome.runtime.sendMessage({ type: "toggleStep", text: step.text, done: cb.checked }));
+      const text = document.createElement("span");
+      text.textContent = step.text;
+      const min = document.createElement("span");
+      min.className = "min";
+      min.textContent = `${step.minutes}分`;
+      label.append(cb, text, min);
+      li.appendChild(label);
+      ul.appendChild(li);
+    }
+  }
+
+  function renderFormats(usage) {
+    const rows = Object.entries(C.adFormats).map(([k, meta]) => {
+      const f = usage.formats?.[k] || { shown: 0, go: 0, dismissed: 0, ignored: 0 };
+      const rate = f.shown ? `${Math.round((f.go / f.shown) * 100)}%` : "—";
+      const tag = meta.heavy ? '<span class="heavy">限界</span>' : '<span class="light">途中</span>';
+      return `<tr><td>${meta.label}${tag}</td><td>${f.shown}</td><td>${f.go}</td><td>${f.dismissed + f.ignored}</td><td>${rate}</td></tr>`;
+    });
+    $("#formats").innerHTML = rows.join("");
+  }
+
+  function renderGallery() {
+    const desc = {
+      interstitial: "画面中央の全画面ポップアップ。「見すぎた未来」が語るときは×が3回逃げる。",
+      preroll: "動画の上に重なる動画広告風。5秒たつまでスキップできない。",
+      shuffle: "「行く」と「見続ける」のボタン位置が毎回ちがう。見続けるは2秒後に出現。",
+      cookie: "「このページはあなたの『時間』を使用します」。拒否リンクは3秒後に小さく出る。",
+      lottery: "「おめでとうございます！」…当選したのは、失った時間と今すぐできる一歩。",
+      banner: "画面下からせり上がるバナー。×がとても小さい。",
+      toast: "右上に届くプッシュ通知風。放っておくと消える。",
+      chat: "右下のチャット。「入力中…」のあと、過去や未来の自分が話しかけてくる。"
+    };
+    $("#gallery-list").innerHTML = Object.entries(C.adFormats)
+      .map(
+        ([k, meta]) => `<div class="card"><span class="kind">${meta.heavy ? "限界ラインで出る（動画を止める）" : "劣化の途中で出る（動画は止めない）"}</span>
+          <h3>${meta.label}</h3><p class="muted">${desc[k] || ""}</p><code>DOPA.demoAd("${k}")</code></div>`
+      )
+      .join("");
+  }
+
+  $("#btn-coach").addEventListener("click", (e) =>
+    withBusy(e.currentTarget, async () => {
+      $("#coaching").textContent = "考え中…";
+      await chrome.runtime.sendMessage({ type: "coach" });
+      await renderDashboard();
+    })
+  );
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.pack])) renderDashboard();
+    if (area === "local" && changes[K.pack]) renderPack();
+  });
+
+  // ---- 初期表示 ----
+  const settings = await S.getSettings();
+  fillForm(settings);
+  renderGallery();
+  renderPack();
+  await renderDashboard();
+  showTab(settings.onboarded ? "dashboard" : "setup");
+})();

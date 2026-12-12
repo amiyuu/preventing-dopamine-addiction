@@ -6,9 +6,41 @@
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <h1>Dopa Guard</h1>
-    <p id="status">準備中…</p>
+    <header>
+      <h1>Dopa Guard</h1>
+      <span id="status" class="pill">…</span>
+    </header>
+
+    <p id="goal" class="goal"></p>
+    <p id="tab-warning" class="warning" hidden></p>
+
+    <div class="budget">
+      <span>今日の自由視聴時間</span>
+      <strong id="budget">—</strong>
+    </div>
+    <div class="meter budget-meter" aria-label="上限に対する使用量"><div id="budget-fill" class="meter-fill budget-fill"></div></div>
+
+    <div class="meter" aria-label="今の劣化度">
+      <div id="meter-fill" class="meter-fill"></div>
+    </div>
+    <p id="level" class="muted"></p>
+
+    <dl class="stats">
+      <div><dt>暇つぶし</dt><dd id="waste">0分</dd></div>
+      <div><dt>学習</dt><dd id="study">0分</dd></div>
+      <div><dt>未来へ投資</dt><dd id="invested">0回</dd></div>
+    </dl>
+
+    <label class="check"><input type="checkbox" id="enabled" /> 有効</label>
+    <label class="check"><input type="checkbox" id="demo" /> デモ用倍速モード（×<span id="scale"></span>）</label>
+
+    <div class="buttons">
+      <button type="button" id="open-dashboard">ふりかえり・設定</button>
+      <button type="button" id="reset" class="secondary">劣化をリセット（デモ用）</button>
+    </div>
+
     <script src="../shared/config.js"></script>
+    <script src="../shared/store.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

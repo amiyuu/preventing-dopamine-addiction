@@ -1,0 +1,355 @@
+// content script の司令塔：毎秒のループで
+//   検知 → 劣化ポイント更新 → 演出 → 偽広告 → 学習先へ遷移
+// を回す。集計は service worker にメッセージで送る。
+(async () => {
+  const DOPA = globalThis.DOPA;
+  const C = globalThis.DOPA_CONFIG;
+  const S = globalThis.DOPA_STORE;
+  const K = C.storageKeys;
+  const { detector, overlay, ad } = DOPA;
+
+  let settings = await S.getSettings();
+  let state = await S.getState();
+
+  const scale = () => (settings.demoMode ? C.demoScale : 1);
+
+  // 日付が変わっていたら今日の状態に切り替える（日をまたいで開いていたタブが昨日の日付を書き戻さないように）
+  function ensureToday(st) {
+    return st.date === S.todayStr() ? st : { ...S.emptyState(), resetAt: st.resetAt };
+  }
+
+  const budget = () => S.budgetMin(settings);
+  const floor = () => S.degradeFloor(state.wasteVirtual, budget());
+  const overBudget = () => state.wasteVirtual >= budget() * 60;
+  const graceMs = () => (C.recoveryGraceSec * 1000) / scale();
+
+  // 回復は「最後に暇つぶしをしてから猶予が過ぎた後」の時間ぶんだけ。今日の消費量の下限より下には戻らない
+  // → タブを閉じてすぐ開き直しても、劣化はほぼそのまま
+  function recover(st) {
+    st = ensureToday(st);
+    const now = Date.now();
+    const since = Math.max(st.updatedAt, (st.lastWasteAt || 0) + graceMs());
+    const elapsed = Math.max(0, (now - since) / 1000);
+    const min = S.degradeFloor(st.wasteVirtual, budget());
+    st.degradeSec = Math.max(min, st.degradeSec - elapsed * C.recoveryRate * scale());
+    if (st.degradeSec < C.adAfterSec) st.nextAdAt = C.adAfterSec;
+    st.nextNudgeAt = Math.max(C.levels[1].afterSec, Math.min(st.nextNudgeAt ?? 0, st.degradeSec + C.nudgeEverySec));
+    st.updatedAt = Date.now();
+    return st;
+  }
+  state = recover(state);
+
+  // ---- 判定（学習 or 暇つぶし） ----
+  let shortsJudge = null; // Shorts 全体の判定
+  let watchJudge = null; // 今見ている通常動画の判定
+  let lastJudgeAt = 0;
+  let lastJudgeKey = "";
+  let judging = false;
+  let unit = null; // AI が返した反実仮想の単位
+
+  function effectiveLabel(kind) {
+    if (kind === "shorts") return shortsJudge?.label || "waste";
+    if (kind === "watch") return watchJudge?.label || "unknown";
+    return null;
+  }
+
+  async function requestJudge(kind) {
+    const titles = detector.recentTitles(kind, kind === "watch" ? 1 : 8);
+    if (!titles.length || judging) return;
+    const key = `${kind}|${titles.join("|")}`;
+    if (key === lastJudgeKey) return;
+    judging = true;
+    lastJudgeAt = Date.now();
+    const url = location.href;
+    const r = await DOPA.send({ type: "judge", kind, titles });
+    judging = false;
+    if (!r) return;
+    lastJudgeKey = key;
+    if (r.unit) unit = r.unit;
+    if (kind === "shorts") shortsJudge = r;
+    else if (location.href === url) watchJudge = r;
+    console.debug(`[Dopa Guard] 判定(${r.source}):`, r.label, r.reason, titles);
+  }
+
+  // ---- 文言（AI の文言パック or テンプレート） ----
+  let pack = await S.getPack();
+  const copy = () => globalThis.DOPA_COPY.build(settings, pack);
+
+  // ---- 反実仮想メッセージ ----
+  let unitIdx = 0;
+  let unitRotatedAt = 0;
+  function currentUnit() {
+    if (unit) return unit; // 直近の AI 判定が返した単位を最優先
+    const units = copy().units;
+    if (Date.now() - unitRotatedAt > 15000) {
+      unitIdx = (unitIdx + 1) % units.length;
+      unitRotatedAt = Date.now();
+    }
+    return units[unitIdx % units.length];
+  }
+
+  function wasteText() {
+    const min = state.wasteVirtual / 60;
+    if (min < 1) return "";
+    const u = currentUnit();
+    const n = Math.max(1, Math.round(min * u.perMinute));
+    return `今日、${u.unit}${n}${u.counter}分の時間（${Math.round(min)}分）が消えました`;
+  }
+
+  // 自由視聴時間の残りが1分を切ったら、静かに知らせる（それまでは何も出さない）
+  function freeTimeText() {
+    const left = budget() * 60 - state.wasteVirtual;
+    if (left > 60) return "";
+    return `自由視聴時間、残り${Math.max(1, Math.ceil(left))}秒`;
+  }
+
+  // ---- 広告 ----
+  let pausedByAd = [];
+  function pauseVideos() {
+    pausedByAd = detector.videos().filter((v) => !v.paused);
+    pausedByAd.forEach((v) => v.pause());
+  }
+  function resumeVideos() {
+    pausedByAd.forEach((v) => v.play().catch(() => {}));
+    pausedByAd = [];
+  }
+
+  const adCtx = () => ({
+    goal: settings.goal,
+    copy: copy(),
+    wasteText: wasteText(),
+    videoRect: detector.activeVideo()?.getBoundingClientRect() || null
+  });
+  const detailOf = (info) => ({ format: info.format, persona: info.persona });
+
+  // 重い広告（限界ライン）：動画を止めて選ばせる
+  function openAd(format) {
+    if (ad.isBlocking()) return;
+    pauseVideos();
+    const info = ad.show({
+      heavy: true,
+      format,
+      ctx: adCtx(),
+      onGo: (i) => goToStudy(i),
+      onDismiss: (i) => {
+        state.nextAdAt = state.degradeSec + C.adRepeatSec;
+        DOPA.send({ type: "event", event: "adDismissed", detail: detailOf(i) });
+        resumeVideos();
+      }
+    });
+    if (info) DOPA.send({ type: "event", event: "adShown", detail: detailOf(info) });
+    else resumeVideos();
+  }
+
+  // 軽い広告（劣化の途中）：通知・バナー・チャット。動画は止めない
+  function openNudge(format) {
+    if (ad.isOpen()) return;
+    const info = ad.show({
+      heavy: false,
+      format,
+      ctx: adCtx(),
+      onGo: (i) => goToStudy(i),
+      onDismiss: (i) => DOPA.send({ type: "event", event: "nudgeDismissed", detail: detailOf(i) }),
+      onIgnore: (i) => DOPA.send({ type: "event", event: "nudgeIgnored", detail: detailOf(i) })
+    });
+    if (info) DOPA.send({ type: "event", event: "nudgeShown", detail: detailOf(info) });
+  }
+
+  async function goToStudy(info) {
+    pausedByAd = [];
+    detector.videos().forEach((v) => v.pause());
+    state.nextAdAt = state.degradeSec + C.adRepeatSec;
+    persist(true);
+    await DOPA.send({ type: "event", event: "invested", detail: detailOf(info) });
+    const url = (settings.studyUrl || "").trim();
+    if (!url || /^(javascript|data|file):/i.test(url)) {
+      DOPA.send({ type: "openOptions" });
+      return;
+    }
+    if (/^https?:/i.test(url)) {
+      // 同じタブを学習ページに置き換える（＝動画を閉じる）
+      const r = await DOPA.send({ type: "goToStudy" });
+      if (!r?.ok) location.href = url;
+      return;
+    }
+    // obsidian:// や notion:// など。初回は Chrome の「外部アプリを開く」確認が出る
+    location.href = url;
+  }
+
+  // ---- 保存・送信 ----
+  const pending = { waste: 0, study: 0 };
+  let lastPersist = 0;
+  let lastFlush = Date.now();
+  let wastingRecently = false;
+
+  function persist(force = false) {
+    if (!force && Date.now() - lastPersist < 2000) return;
+    lastPersist = Date.now();
+    state = ensureToday(state);
+    state.updatedAt = Date.now();
+    S.saveState(state).catch(() => {});
+  }
+
+  function flush(force = false) {
+    if (!force && Date.now() - lastFlush < 10000) return;
+    lastFlush = Date.now();
+    if (pending.waste > 0 || pending.study > 0) {
+      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, hour: new Date().getHours() });
+      pending.waste = 0;
+      pending.study = 0;
+    }
+    if (wastingRecently) DOPA.send({ type: "heartbeat" });
+    wastingRecently = false;
+  }
+
+  // ---- メインループ ----
+  let lastTick = Date.now();
+  let wasWasting = false;
+
+  let lastError = null;
+  function tick() {
+    try {
+      tickInner();
+    } catch (e) {
+      lastError = String(e?.stack || e).slice(0, 300);
+      console.error("[Dopa Guard] tick failed", e);
+    }
+  }
+
+  function tickInner() {
+    if (!DOPA.alive()) {
+      clearInterval(timer);
+      ad.close();
+      overlay.clear();
+      return;
+    }
+    const now = Date.now();
+    const dt = Math.min(5, (now - lastTick) / 1000);
+    lastTick = now;
+
+    const { urlChanged, newTitle } = detector.poll();
+    const kind = detector.kind();
+    if (urlChanged && kind === "watch") watchJudge = null;
+    if (newTitle && kind === "watch") requestJudge("watch");
+    if (kind === "shorts" && (newTitle || urlChanged) && now - lastJudgeAt > (C.judgeIntervalSec * 1000) / scale()) {
+      requestJudge("shorts");
+    }
+
+    // 別タブ表示中は state を触らない（表示中のタブが持ち主）
+    if (document.visibilityState !== "visible") {
+      flush();
+      return;
+    }
+
+    if (!settings.enabled) {
+      ad.close();
+      overlay.clear();
+      flush();
+      return;
+    }
+
+    const playing = !!kind && detector.isPlaying();
+    const label = effectiveLabel(kind);
+    const wasting = playing && label === "waste" && !ad.isBlocking();
+
+    if (wasting && !overBudget()) {
+      // 自由視聴時間内：普通に見られる（消費量だけ数える）
+      state.wasteVirtual += dt * scale();
+      state.lastWasteAt = now;
+      pending.waste += dt * scale();
+      wastingRecently = true;
+    } else if (wasting) {
+      if (state.degradeSec < floor()) state.degradeSec = floor(); // 自由時間が終わった瞬間に一気に色あせる
+      const boost = Math.min(C.swipe.maxBoost, detector.swipesPerMin(C.swipe.windowSec) * C.swipe.boostPerSwipe);
+      state.degradeSec += dt * scale() * (1 + boost);
+      state.wasteVirtual += dt * scale();
+      state.lastWasteAt = now;
+      pending.waste += dt * scale(); // デモ中は集計も倍速（ダッシュボードを見せるため）
+      wastingRecently = true;
+    } else if (!ad.isBlocking()) {
+      // 見ていない・学習中は、猶予が過ぎてから色と音が少しずつ戻る（今日の消費量の下限まで）
+      // 判定待ち（unknown）の間は回復させない
+      if (label !== "unknown" && now - (state.lastWasteAt || 0) > graceMs()) {
+        state.degradeSec = Math.max(floor(), state.degradeSec - dt * C.recoveryRate * scale());
+      }
+      if (state.degradeSec < floor()) state.degradeSec = floor();
+      if (state.degradeSec < C.adAfterSec) state.nextAdAt = Math.min(state.nextAdAt, C.adAfterSec);
+      // 回復したら軽い広告のタイミングも巻き戻す
+      if (state.nextNudgeAt - state.degradeSec > C.nudgeEverySec) state.nextNudgeAt = Math.max(C.levels[1].afterSec, state.degradeSec + C.nudgeEverySec);
+      if (playing && label === "study") pending.study += dt * scale();
+    }
+    wasWasting = wasting;
+
+    // 学習動画を見ている間は、劣化状態に関係なく色と音を戻す（学習を邪魔しない）
+    const studying = kind === "watch" && label === "study";
+    const p = overlay.params(studying ? 0 : state.degradeSec);
+    overlay.render({
+      degradeSec: studying ? 0 : state.degradeSec,
+      video: kind ? detector.activeVideo() : null,
+      message: wasting ? (overBudget() ? (p.level >= 1 ? wasteText() : "今日の自由視聴時間が終わりました") : freeTimeText()) : ""
+    });
+
+    if (wasting && overBudget() && state.degradeSec >= state.nextAdAt) openAd();
+    else if (wasting && overBudget() && state.degradeSec >= state.nextNudgeAt) {
+      state.nextNudgeAt = state.degradeSec + C.nudgeEverySec;
+      if (state.degradeSec < state.nextAdAt - 20) openNudge();
+    }
+
+    persist();
+    flush();
+  }
+
+  const timer = setInterval(tick, 1000);
+
+  // popup からの問い合わせ：このタブで動いているコードの版と状態を返す
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type !== "ping") return false;
+    const kind = detector.kind();
+    sendResponse({
+      codeVersion: C.codeVersion,
+      kind,
+      label: effectiveLabel(kind),
+      degradeSec: Math.round(state.degradeSec),
+      floor: Math.round(floor()),
+      overBudget: overBudget(),
+      lastError
+    });
+    return false;
+  });
+
+  // ---- 外部からの変更（popup・options） ----
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes[K.settings]) settings = { ...C.defaultSettings, ...changes[K.settings].newValue };
+    if (changes[K.pack]) pack = changes[K.pack].newValue || null;
+    const st = changes[K.state]?.newValue;
+    if (st && st.resetAt !== state.resetAt) {
+      state = { ...st };
+      ad.close();
+      resumeVideos();
+    }
+  });
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "hidden") {
+      if (wasWasting) DOPA.send({ type: "event", event: "leftTab" });
+      persist(true);
+      flush(true);
+    } else {
+      // 他のタブが進めた劣化を引き継いでから、離れていた時間ぶん回復
+      state = recover(await S.getState());
+      lastTick = Date.now();
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    persist(true);
+    flush(true);
+  });
+
+  // デバッグ用：コンソールで DOPA.debug() と打つと現在の状態が見られる
+  // デモ用：DOPA.demoAd("cookie") のようにフォーマットを指定して今すぐ出す
+  DOPA.demoAd = (format) => (C.adFormats[format]?.heavy ? openAd(format) : openNudge(format));
+  DOPA.debug = () => ({ kind: detector.kind(), label: effectiveLabel(detector.kind()), state, shortsJudge, watchJudge, settings });
+  console.debug("[Dopa Guard] content script ready");
+})();
