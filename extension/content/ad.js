@@ -132,7 +132,7 @@
       const r = ctx.videoRect;
       const box = r && r.width > 200 ? r : { left: (innerWidth - 640) / 2, top: (innerHeight - 360) / 2, width: 640, height: 360 };
       const el = blocker(
-        h(`<div class="ad-blocker"><div class="preroll" style="left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px">
+        h(`<div class="ad-blocker"><div class="preroll">
           ${img(ctx.persona, "preroll-bg")}
           <div class="preroll-shade"></div>
           <div class="preroll-label">広告 · <span class="sec">0:05</span> ／ ${esc(SPEAKER[ctx.persona])}</div>
@@ -142,6 +142,8 @@
           <div class="preroll-bar"><i></i></div>
         </div></div>`)
       );
+      // 位置は style 属性ではなく JS で指定する（CSP で style 属性を禁止しているサイトがあるため）
+      Object.assign(el.querySelector(".preroll").style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
       const skip = el.querySelector(".preroll-skip");
       const sec = el.querySelector(".sec");
       let n = 5;

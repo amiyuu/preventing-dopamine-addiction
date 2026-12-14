@@ -5,14 +5,27 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "0.3.0-free-time-floor",
+  codeVersion: "0.4.0-multi-site-unlock",
   // 監視対象。kind によって判定の初期値が変わる
-  //   shorts: 判定前は「暇つぶし」扱い（介入する）
-  //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）
+  //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
+  //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。タイトルで判定する
+  //   feed  : タイトル判定はせず、常に「暇つぶし」扱い（TikTok・X・Instagram）。
+  //           動画がなくても、スクロールなどの操作がある間は見ているとみなす（feedIdleSec）
+  // popup でチェックを外したサイト（settings.disabledSiteIds）は監視しない
   targets: [
     { id: "youtube-shorts", label: "YouTube Shorts", pattern: "^https://(www|m)\\.youtube\\.com/shorts/", kind: "shorts" },
-    { id: "youtube-watch", label: "YouTube 動画", pattern: "^https://(www|m)\\.youtube\\.com/watch", kind: "watch" }
+    { id: "youtube-watch", label: "YouTube 動画", pattern: "^https://(www|m)\\.youtube\\.com/watch", kind: "watch" },
+    { id: "tiktok", label: "TikTok", pattern: "^https://www\\.tiktok\\.com/", kind: "feed" },
+    { id: "x", label: "X", pattern: "^https://(x|twitter)\\.com/", kind: "feed" },
+    { id: "instagram", label: "Instagram", pattern: "^https://www\\.instagram\\.com/", kind: "feed" }
   ],
+  // feed のサイトで、最後の操作（スクロール・クリック・キー）からこの秒数たつと「見ていない」とみなす
+  feedIdleSec: 20,
+
+  // 解除の儀式：劣化中に「深呼吸して元に戻す」を押すと、breathSec 秒の深呼吸画面のあと、
+  // minutes 分だけ見た目の劣化と広告を止める。解除中も視聴時間は数え続けるので、
+  // 解除が終わると、その間に進んだぶんの劣化に戻る（デモ用倍速モードでは時間も倍速）
+  unlock: { minutes: 3, breathSec: 5 },
 
   // 劣化の段階（劣化ポイント[秒] → 見た目・音）。段階の間は線形補間する。
   // 揺れ・点滅は使わない（光過敏・映像酔い対策）
@@ -107,7 +120,8 @@ const DOPA_CONFIG = {
     shareActivity: true, // AI 連携時、今日の利用状況（集計）もコンテキストとして共有する
     studyKeywords: "", // 学習とみなすキーワード（動画タイトルと照合・カンマ区切り）
     dailyBudgetMin: 30, // 1日の自由視聴時間（分）。暇つぶし判定の視聴だけを数える
-    pendingBudget: null // 上限をゆるめる変更は翌日から有効 { min, from: "YYYY-MM-DD" }
+    pendingBudget: null, // 上限をゆるめる変更は翌日から有効 { min, from: "YYYY-MM-DD" }
+    disabledSiteIds: [] // 監視しないサイトの id（targets の id）
   },
 
   // chrome.storage のキー

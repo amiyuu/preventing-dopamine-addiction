@@ -13,8 +13,18 @@
       host = document.createElement("dopa-guard-root");
       host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;";
       root = host.attachShadow({ mode: "open" });
+      // X・Instagram などは CSP で <style> の埋め込みを禁止しているので、
+      // CSP の影響を受けない adoptedStyleSheets で CSS を読み込む（使えない環境だけ <style>）
+      let styleTag = "";
+      try {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(DOPA.OVERLAY_CSS);
+        root.adoptedStyleSheets = [sheet];
+      } catch {
+        styleTag = `<style>${DOPA.OVERLAY_CSS}</style>`;
+      }
       root.innerHTML = `
-        <style>${DOPA.OVERLAY_CSS}</style>
+        ${styleTag}
         <div class="layer"></div>
         <img class="ghost" alt="" src="${DOPA.asset("assets/overwatched-future.svg")}">
         <div class="msg"></div>
@@ -104,6 +114,12 @@
     params,
     render,
     clear,
-    slot: () => (ensure(), slot)
+    slot: () => (ensure(), slot),
+    // 劣化レイヤーより上に、自分の部品（解除ボタンなど）を置く。広告の slot とは別にしておく
+    mount: (el) => {
+      ensure();
+      if (el.parentNode !== root) root.appendChild(el);
+      return el;
+    }
   };
 })();

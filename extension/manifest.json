@@ -1,12 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Dopa Guard（仮）",
-  "version": "0.3.0",
-  "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。YouTube の無意識視聴を減らす拡張機能。",
-  "permissions": ["storage"],
+  "version": "0.4.0",
+  "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。ショート動画・SNS の無意識視聴を減らす拡張機能。",
+  "permissions": [
+    "storage"
+  ],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://m.youtube.com/*",
+    "https://www.tiktok.com/*",
+    "https://x.com/*",
+    "https://twitter.com/*",
+    "https://www.instagram.com/*",
     "https://generativelanguage.googleapis.com/*",
     "https://api.openai.com/*"
   ],
@@ -15,7 +21,14 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://www.tiktok.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.instagram.com/*"
+      ],
       "js": [
         "shared/config.js",
         "shared/store.js",
@@ -25,6 +38,7 @@
         "content/detector.js",
         "content/degrade.js",
         "content/ad.js",
+        "content/unlock.js",
         "content/main.js"
       ],
       "run_at": "document_idle"
@@ -32,8 +46,13 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/*"],
-      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"]
+      "resources": [
+        "assets/*"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ]
     }
   ],
   "options_page": "options/options.html",

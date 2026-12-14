@@ -17,7 +17,9 @@ const DOPA_STORE = (() => {
     invested: 0, // 偽広告から学習先へ飛んだ回数
     adShown: 0,
     adDismissed: 0,
+    unlocks: 0, // 解除の儀式（深呼吸して元に戻す）をした回数
     hourly: Array(24).fill(0), // 時間帯ごとの暇つぶし秒数
+    bySite: {}, // サイトごとの暇つぶし秒数 { "youtube-shorts": 120, "tiktok": 30 }
     formats: {}, // 広告フォーマットごとの { shown, go, dismissed, ignored }
     stepsDone: [], // 今日達成した「小さな一歩」の文言
     events: [], // { at, type, detail }
@@ -31,6 +33,7 @@ const DOPA_STORE = (() => {
     nextAdAt: C.adAfterSec,
     nextNudgeAt: C.levels[1].afterSec,
     lastWasteAt: 0, // 最後に暇つぶし視聴していた時刻（回復の猶予の基準）
+    unlockUntil: 0, // 解除の儀式で劣化を止めている期限（ミリ秒）。全タブ共通
     updatedAt: Date.now(),
     resetAt: 0
   });

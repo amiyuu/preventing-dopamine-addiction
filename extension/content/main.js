@@ -6,10 +6,11 @@
   const C = globalThis.DOPA_CONFIG;
   const S = globalThis.DOPA_STORE;
   const K = C.storageKeys;
-  const { detector, overlay, ad } = DOPA;
+  const { detector, overlay, ad, unlock } = DOPA;
 
   let settings = await S.getSettings();
   let state = await S.getState();
+  detector.setDisabled(settings.disabledSiteIds);
 
   const scale = () => (settings.demoMode ? C.demoScale : 1);
 
@@ -22,6 +23,8 @@
   const floor = () => S.degradeFloor(state.wasteVirtual, budget());
   const overBudget = () => state.wasteVirtual >= budget() * 60;
   const graceMs = () => (C.recoveryGraceSec * 1000) / scale();
+  // 解除の儀式のあと、劣化と広告を止めている間か（期限は state に入れて全タブで共有）
+  const unlocked = () => (state.unlockUntil || 0) > Date.now();
 
   // 回復は「最後に暇つぶしをしてから猶予が過ぎた後」の時間ぶんだけ。今日の消費量の下限より下には戻らない
   // → タブを閉じてすぐ開き直しても、劣化はほぼそのまま
@@ -50,6 +53,7 @@
   function effectiveLabel(kind) {
     if (kind === "shorts") return shortsJudge?.label || "waste";
     if (kind === "watch") return watchJudge?.label || "unknown";
+    if (kind === "feed") return "waste"; // TikTok・X・Instagram はタイトル判定をせず、常に暇つぶし扱い
     return null;
   }
 
@@ -176,8 +180,32 @@
     location.href = url;
   }
 
+  // ---- 解除の儀式 ----
+  unlock.init({
+    onStart: () => {
+      // 深呼吸の間は動画を止め、劣化も外す（幕の文字がぼやけないように）
+      detector.videos().forEach((v) => v.pause());
+      ad.close();
+      overlay.render({ degradeSec: 0, video: null, message: "" });
+    },
+    onDone: async () => {
+      state.unlockUntil = Date.now() + (C.unlock.minutes * 60 * 1000) / scale();
+      persist(true);
+      await DOPA.send({ type: "event", event: "unlocked" });
+    }
+  });
+
+  function unlockLeftText() {
+    const sec = Math.max(0, Math.ceil((state.unlockUntil - Date.now()) / 1000));
+    return `深呼吸ありがとう。あと${Math.floor(sec / 60)}分${String(sec % 60).padStart(2, "0")}秒は元の画面です（時間は数えています）`;
+  }
+
   // ---- 保存・送信 ----
-  const pending = { waste: 0, study: 0 };
+  const pending = { waste: 0, study: 0, sites: {} };
+  const addSite = (sec) => {
+    const id = detector.target()?.id;
+    if (id) pending.sites[id] = (pending.sites[id] || 0) + sec;
+  };
   let lastPersist = 0;
   let lastFlush = Date.now();
   let wastingRecently = false;
@@ -194,9 +222,10 @@
     if (!force && Date.now() - lastFlush < 10000) return;
     lastFlush = Date.now();
     if (pending.waste > 0 || pending.study > 0) {
-      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, hour: new Date().getHours() });
+      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, sites: pending.sites, hour: new Date().getHours() });
       pending.waste = 0;
       pending.study = 0;
+      pending.sites = {};
     }
     if (wastingRecently) DOPA.send({ type: "heartbeat" });
     wastingRecently = false;
@@ -241,14 +270,19 @@
       return;
     }
 
-    if (!settings.enabled) {
+    if (!settings.enabled || detector.disabledHere()) {
+      // 無効のとき・popup で監視を外したサイトでは何もしない（数えず、劣化もしない）
       ad.close();
       overlay.clear();
+      unlock.hide();
       flush();
       return;
     }
 
-    const playing = !!kind && detector.isPlaying();
+    // 深呼吸中は数えず、劣化もかけ直さない
+    if (unlock.isBreathing()) return;
+
+    const playing = !!kind && detector.engaged(kind);
     const label = effectiveLabel(kind);
     const wasting = playing && label === "waste" && !ad.isBlocking();
 
@@ -257,6 +291,7 @@
       state.wasteVirtual += dt * scale();
       state.lastWasteAt = now;
       pending.waste += dt * scale();
+      addSite(dt * scale());
       wastingRecently = true;
     } else if (wasting) {
       if (state.degradeSec < floor()) state.degradeSec = floor(); // 自由時間が終わった瞬間に一気に色あせる
@@ -265,6 +300,7 @@
       state.wasteVirtual += dt * scale();
       state.lastWasteAt = now;
       pending.waste += dt * scale(); // デモ中は集計も倍速（ダッシュボードを見せるため）
+      addSite(dt * scale());
       wastingRecently = true;
     } else if (!ad.isBlocking()) {
       // 見ていない・学習中は、猶予が過ぎてから色と音が少しずつ戻る（今日の消費量の下限まで）
@@ -280,16 +316,24 @@
     }
     wasWasting = wasting;
 
-    // 学習動画を見ている間は、劣化状態に関係なく色と音を戻す（学習を邪魔しない）
+    // 学習動画を見ている間・解除中は、劣化状態に関係なく色と音を戻す
+    // （解除中も劣化ポイントは進んでいるので、解除が終わるとその分の劣化に戻る）
     const studying = kind === "watch" && label === "study";
-    const p = overlay.params(studying ? 0 : state.degradeSec);
+    const free = studying || unlocked();
+    const p = overlay.params(free ? 0 : state.degradeSec);
     overlay.render({
-      degradeSec: studying ? 0 : state.degradeSec,
+      degradeSec: free ? 0 : state.degradeSec,
       video: kind ? detector.activeVideo() : null,
-      message: wasting ? (overBudget() ? (p.level >= 1 ? wasteText() : "今日の自由視聴時間が終わりました") : freeTimeText()) : ""
+      message: !wasting ? "" : unlocked() ? unlockLeftText() : overBudget() ? (p.level >= 1 ? wasteText() : "今日の自由視聴時間が終わりました") : freeTimeText()
     });
 
-    if (wasting && overBudget() && state.degradeSec >= state.nextAdAt) openAd();
+    // 劣化して見えているときだけ「深呼吸して元に戻す」を出す
+    // （画面を止める重い広告の間は出さない。通知・バナーなど軽い広告とは並べて出す）
+    unlock.update({ show: !free && p.level >= 1 && !ad.isBlocking() });
+
+    if (unlocked()) {
+      // 解除中は広告を出さない
+    } else if (wasting && overBudget() && state.degradeSec >= state.nextAdAt) openAd();
     else if (wasting && overBudget() && state.degradeSec >= state.nextNudgeAt) {
       state.nextNudgeAt = state.degradeSec + C.nudgeEverySec;
       if (state.degradeSec < state.nextAdAt - 20) openNudge();
@@ -308,7 +352,9 @@
     sendResponse({
       codeVersion: C.codeVersion,
       kind,
+      site: detector.target()?.id ?? null,
       label: effectiveLabel(kind),
+      unlocked: unlocked(),
       degradeSec: Math.round(state.degradeSec),
       floor: Math.round(floor()),
       overBudget: overBudget(),
@@ -320,7 +366,10 @@
   // ---- 外部からの変更（popup・options） ----
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes[K.settings]) settings = { ...C.defaultSettings, ...changes[K.settings].newValue };
+    if (changes[K.settings]) {
+      settings = { ...C.defaultSettings, ...changes[K.settings].newValue };
+      detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
+    }
     if (changes[K.pack]) pack = changes[K.pack].newValue || null;
     const st = changes[K.state]?.newValue;
     if (st && st.resetAt !== state.resetAt) {
@@ -350,6 +399,6 @@
   // デバッグ用：コンソールで DOPA.debug() と打つと現在の状態が見られる
   // デモ用：DOPA.demoAd("cookie") のようにフォーマットを指定して今すぐ出す
   DOPA.demoAd = (format) => (C.adFormats[format]?.heavy ? openAd(format) : openNudge(format));
-  DOPA.debug = () => ({ kind: detector.kind(), label: effectiveLabel(detector.kind()), state, shortsJudge, watchJudge, settings });
+  DOPA.debug = () => ({ site: detector.target()?.id, kind: detector.kind(), label: effectiveLabel(detector.kind()), unlocked: unlocked(), state, shortsJudge, watchJudge, settings });
   console.debug("[Dopa Guard] content script ready");
 })();

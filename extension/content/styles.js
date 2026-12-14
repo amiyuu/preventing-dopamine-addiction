@@ -25,6 +25,27 @@
 }
 .msg.show { opacity: 1; }
 
+/* ===== 解除の儀式 ===== */
+/* 劣化中だけ左下に出るボタン（右側は各サイトのいいね・コメントのボタンと重なるので避ける） */
+.unlock-btn {
+  position: fixed; left: 20px; bottom: 84px; pointer-events: auto;
+  padding: 10px 16px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.94); color: #1d1b16; font-size: 14px; font-weight: 700;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+.unlock-btn:hover { background: #fff; }
+/* 深呼吸画面：点滅や揺れは使わず、静かな暗幕とカウントダウンだけ */
+.breath {
+  position: fixed; inset: 0; pointer-events: auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(10, 14, 20, 0.92); color: #f2f2f2; text-align: center;
+  animation: fade-in 0.4s ease;
+}
+.breath-msg { margin: 0; font-size: 22px; }
+.breath-count { margin: 0; font-size: 72px; font-weight: 700; line-height: 1; }
+.breath-sub { margin: 0; font-size: 14px; color: #b8c0cc; }
+.unlock-btn[hidden], .breath[hidden] { display: none; }
+
 /* ===== 偽広告 ===== */
 .ad-backdrop {
   position: fixed; inset: 0; pointer-events: auto;

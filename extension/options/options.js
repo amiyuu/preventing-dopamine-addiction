@@ -148,7 +148,8 @@
     nudgeShown: "通知が届いた",
     nudgeDismissed: "通知を閉じた",
     nudgeIgnored: "通知をスルーした",
-    stepDone: "小さな一歩を達成 ✅"
+    stepDone: "小さな一歩を達成 ✅",
+    unlocked: "深呼吸して一時解除した 😮‍💨"
   };
   const PERSONA_LABELS = { future: "理想の未来", past: "過去の自分", over: "見すぎた未来" };
 

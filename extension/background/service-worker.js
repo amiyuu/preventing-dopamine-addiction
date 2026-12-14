@@ -43,8 +43,8 @@ async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, formats, stepsDone } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, formats, stepsDone });
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone });
   await chrome.storage.local.set({ [K.history]: history.slice(-30) });
 }
 
@@ -201,6 +201,8 @@ async function buildContext() {
       `- 暇つぶし視聴：${Math.round(usage.wasteSec / 60)}分（本人が決めた1日の自由視聴時間：${S.budgetMin(s)}分） ／ 学習視聴：${Math.round(usage.studySec / 60)}分`,
       `- 広告から学習先へ移った回数：${usage.invested} ／ ×で閉じた回数：${usage.adDismissed}`,
       `- いちばん暇つぶしが多い時間帯：${usage.hourly[worst] > 0 ? `${worst}時台` : "なし"}`,
+      `- サイト別の暇つぶし：${siteText(usage.bySite)}`,
+      `- 深呼吸して一時解除した回数：${usage.unlocks || 0}`,
       `- 広告フォーマット別の反応：${fmt.length ? fmt.join("、") : "まだなし"}`,
       `- 今日達成した小さな一歩：${usage.stepsDone.length ? usage.stepsDone.join("、") : "まだなし"}`,
       `- 未達成の小さな一歩：${(pack?.nextSteps || []).filter((x) => !usage.stepsDone.includes(x.text)).map((x) => x.text).join("、") || "なし"}`,
@@ -209,6 +211,11 @@ async function buildContext() {
     );
   }
   return lines.join("\n");
+}
+
+function siteText(bySite) {
+  const parts = C.targets.filter((t) => (bySite?.[t.id] || 0) >= 30).map((t) => `${t.label} ${Math.round(bySite[t.id] / 60)}分`);
+  return parts.length ? parts.join("、") : "まだなし";
 }
 
 async function coach(trigger, { force = false } = {}) {
@@ -319,10 +326,17 @@ const handlers = {
     const waste = Math.max(0, Math.min(3600, Number(msg.waste) || 0));
     const study = Math.max(0, Math.min(3600, Number(msg.study) || 0));
     const hour = Number.isInteger(msg.hour) && msg.hour >= 0 && msg.hour < 24 ? msg.hour : new Date().getHours();
+    // サイト別の内訳（targets にある id だけ受け付ける）
+    const sites = msg.sites && typeof msg.sites === "object" ? msg.sites : {};
     await mutateUsage((u) => {
       u.wasteSec += waste;
       u.studySec += study;
       u.hourly[hour] += waste;
+      u.bySite ||= {};
+      for (const t of C.targets) {
+        const sec = Math.max(0, Math.min(3600, Number(sites[t.id]) || 0));
+        if (sec > 0) u.bySite[t.id] = (u.bySite[t.id] || 0) + sec;
+      }
     });
     return { ok: true };
   },
@@ -336,6 +350,7 @@ const handlers = {
       if (type === "invested") u.invested += 1;
       if (type === "adShown") u.adShown += 1;
       if (type === "adDismissed") u.adDismissed += 1;
+      if (type === "unlocked") u.unlocks = (u.unlocks || 0) + 1;
       if (stat && detail.format) {
         const f = (u.formats[detail.format] ||= { shown: 0, go: 0, dismissed: 0, ignored: 0 });
         f[stat] += 1;
