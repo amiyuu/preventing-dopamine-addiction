@@ -29,12 +29,18 @@ const DOPA_CONFIG = {
 
   // 劣化の段階（劣化ポイント[秒] → 見た目・音）。段階の間は線形補間する。
   // 揺れ・点滅は使わない（光過敏・映像酔い対策）
+  // lowpass: 音の「こもり」。この周波数[Hz]より高い音をカットする（ローパスフィルタ）。
+  //   20000 = 人の耳に聞こえる上限なので、実質なにもしない（元の音）。
+  //   数字が小さいほど高い音が消えて、壁の向こう・水の中のような音になる
   levels: [
-    { afterSec: 0, saturate: 1, blur: 0, ghost: 0, volume: 1 },
-    { afterSec: 3 * 60, saturate: 0.6, blur: 0, ghost: 0.12, volume: 0.8 },
-    { afterSec: 6 * 60, saturate: 0.3, blur: 0.8, ghost: 0.25, volume: 0.55 },
-    { afterSec: 9 * 60, saturate: 0.05, blur: 1.8, ghost: 0.4, volume: 0.35 }
+    { afterSec: 0, saturate: 1, blur: 0, ghost: 0, volume: 1, lowpass: 20000 },
+    { afterSec: 3 * 60, saturate: 0.6, blur: 0, ghost: 0.12, volume: 0.8, lowpass: 5000 },
+    { afterSec: 6 * 60, saturate: 0.3, blur: 0.8, ghost: 0.25, volume: 0.55, lowpass: 1500 },
+    { afterSec: 9 * 60, saturate: 0.05, blur: 1.8, ghost: 0.4, volume: 0.35, lowpass: 500 },
   ],
+  // ローパスフィルタを何段重ねるか。1段だと高い音を「ゆるやか」にしか削れない（1オクターブ上がるごとに約12dB）。
+  // 2段で24dB、3段で36dB … と、重ねるほど「急な崖」のように削れて、はっきりこもる
+  muffleStages: 3,
   // 偽広告が最初に出る劣化ポイント
   adAfterSec: 12 * 60,
   // × で閉じたあと、次に偽広告が出るまでの劣化ポイント
