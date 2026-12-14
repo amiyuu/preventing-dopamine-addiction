@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dopa Guard ダッシュボード</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Dopa Guard</h1>
+      <nav>
+        <button type="button" class="tab" data-tab="dashboard">ふりかえり</button>
+        <button type="button" class="tab" data-tab="gallery">広告ギャラリー</button>
+        <button type="button" class="tab" data-tab="setup">設定</button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- ===== ふりかえりダッシュボード ===== -->
+      <section id="dashboard" class="panel">
+        <div class="future card">
+          <div class="future-img">
+            <img id="img-ideal" src="../assets/ideal-future.svg" alt="理想の未来の自分" />
+            <img id="img-over" src="../assets/overwatched-future.svg" alt="見すぎた未来の自分" />
+          </div>
+          <div class="future-text">
+            <p class="eyebrow">今日の行動から見た未来予想図</p>
+            <h2 id="future-caption">—</h2>
+            <p id="future-detail" class="muted"></p>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat card"><span class="label">未来へ投資した回数</span><strong id="s-invested">0</strong></div>
+          <div class="stat card"><span class="label">学習視聴</span><strong id="s-study">0分</strong></div>
+          <div class="stat card"><span class="label">暇つぶし視聴</span><strong id="s-waste">0分</strong></div>
+          <div class="stat card"><span class="label">偽広告を×で閉じた</span><strong id="s-dismissed">0</strong></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>今日の小さな一歩</h3>
+            <small id="steps-source"></small>
+          </div>
+          <p class="muted">広告から飛んだ先でやること。終わったらチェック（未来予想図が明るくなり、AI コーチにも伝わります）。</p>
+          <ul id="steps" class="steps"></ul>
+        </div>
+
+        <div class="card">
+          <h3>どの広告が効いた？</h3>
+          <p class="muted">同じ警告は慣れて効かなくなります。広告の形ごとの「表示 → 行動」の割合です。</p>
+          <table class="formats">
+            <thead><tr><th>広告の形</th><th>表示</th><th>行動した</th><th>見続けた</th><th>効き目</th></tr></thead>
+            <tbody id="formats"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>誘惑に負けやすい時間帯</h3>
+          <p id="worst-hour" class="muted"></p>
+          <div id="hourly" class="hourly" aria-label="時間帯ごとの暇つぶし視聴"></div>
+          <div class="hourly-axis"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>AI コーチより</h3>
+            <button type="button" id="btn-coach" class="secondary">今日をふりかえる</button>
+          </div>
+          <p id="coaching" class="coaching">まだメッセージはありません。</p>
+        </div>
+
+        <div class="card">
+          <h3>今日のできごと</h3>
+          <ul id="events" class="events"></ul>
+        </div>
+      </section>
+
+      <!-- ===== 広告ギャラリー（どんな広告が出るかの一覧・プレゼン用） ===== -->
+      <section id="gallery" class="panel">
+        <div class="card">
+          <h2>あなた専用の「未来からの広告」</h2>
+          <p class="muted">YouTube で見すぎると、次の広告がランダムに出ます。誰が語るか（理想の未来／過去の自分／見すぎた未来）も毎回変わるので、慣れにくくなっています。</p>
+          <p class="muted">YouTube のタブで DevTools のコンソール（実行コンテキスト「Dopa Guard（仮）」）から <code>DOPA.demoAd("cookie")</code> のように実行すると、指定した広告をその場で出せます。</p>
+        </div>
+        <div id="gallery-list" class="gallery"></div>
+      </section>
+
+      <!-- ===== 設定（オンボーディング） ===== -->
+      <section id="setup" class="panel">
+        <form id="form" class="card">
+          <h2>まずはこれだけ</h2>
+          <label>
+            やりたいことを一言で <span class="req">必須</span>
+            <input name="goal" required placeholder="例：TOEIC 800点、卒論、筋トレ" />
+          </label>
+          <label>
+            偽広告から飛ぶ先（学習ページ / アプリ） <span class="req">必須</span>
+            <input name="studyUrl" required placeholder="例：https://www.notion.so/... / obsidian://open?vault=..." />
+            <small>https:// のページは同じタブで開きます。obsidian:// などのアプリは初回に Chrome の確認が出ます。</small>
+          </label>
+
+          <label>
+            学習とみなすキーワード（任意）
+            <input name="studyKeywords" placeholder="例：講義, Part5, 過去問, 線形代数" />
+            <small>動画タイトルにこれが含まれると「学習」として邪魔しません（カンマ区切り）。それ以外の動画は、AI オフのときは暇つぶし扱いになります。</small>
+          </label>
+          <label>
+            1日の自由視聴時間（自分で決める）
+            <select name="dailyBudgetMin"></select>
+            <small id="budget-note">この時間までは暇つぶし動画も普通に見られます（学習動画は数えません）。超えた分から色あせ・通知・広告が始まり、タブを開き直しても戻りません。
+              時間を<strong>短くする</strong>変更はすぐ、<strong>長くする</strong>変更は明日から有効です。</small>
+          </label>
+
+          <details>
+            <summary>もっと自分ごとにする（任意）</summary>
+            <label>
+              理想の未来の自分
+              <input name="idealText" placeholder="例：英語で研究発表をしている自分" />
+            </label>
+            <label>
+              過去に頑張っていた自分
+              <input name="pastEffort" placeholder="例：受験期に毎日机に向かっていた" />
+            </label>
+            <label>
+              普段の AI に要約させた「今の目標・過去の頑張り」
+              <textarea name="context" rows="4" placeholder="ChatGPT / Gemini に「私の目標と過去の頑張りを200字で要約して」と頼んだ結果を貼り付け"></textarea>
+              <small>貼り付けた文章は AI 連携をオンにしたときだけ、選んだ AI に送られます。</small>
+            </label>
+          </details>
+
+          <details>
+            <summary>AI 連携（任意）</summary>
+            <p class="muted">
+              AI を「未来のあなた専属のコーチ」にします。あなたが入力した目標・過去の頑張りと今日の行動をもとに、広告の文言・反実仮想・次の一歩を<strong>あなた向けに</strong>作ります。
+              YouTube で見た<strong>動画タイトル</strong>も判定のために送られます。オフのときは端末内のキーワード判定だけで動き、外部には何も送りません。
+            </p>
+            <label>
+              プロバイダ
+              <select name="aiProvider">
+                <option value="none">使わない（端末内で判定）</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </label>
+            <label>
+              API キー
+              <input name="apiKey" type="password" autocomplete="off" placeholder="この端末の chrome.storage にだけ保存されます" />
+            </label>
+            <label>
+              モデル（空欄で既定）
+              <input name="model" placeholder="gemini-2.5-flash / gpt-4o-mini" />
+            </label>
+            <div class="row">
+              <button type="button" id="btn-test" class="secondary">接続テスト</button>
+              <button type="button" id="btn-pack" class="secondary">AI で広告文と小さな一歩を作る</button>
+            </div>
+            <p id="ai-status" class="muted"></p>
+            <label class="check">
+              <input type="checkbox" name="shareActivity" />
+              今日の利用状況（視聴時間・広告への反応・達成した一歩）もコーチに共有する
+            </label>
+            <details class="inner" id="context-details">
+              <summary>AI に共有される内容を見る</summary>
+              <pre id="context-preview" class="context-preview">読み込み中…</pre>
+              <small>コーチング・広告文の生成のたびに、これがそのまま送られます。判定時は別途、直近の動画タイトルだけが送られます。</small>
+            </details>
+            <div id="pack-preview" class="pack-preview"></div>
+          </details>
+
+          <label class="check">
+            <input type="checkbox" name="demoMode" />
+            デモ用倍速モード（劣化・回復が速くなります）
+          </label>
+          <label class="check">
+            <input type="checkbox" name="enabled" />
+            Dopa Guard を有効にする
+          </label>
+
+          <div class="row">
+            <button type="submit">保存</button>
+            <span id="saved" class="muted"></span>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/store.js"></script>
+    <script src="../shared/copy.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

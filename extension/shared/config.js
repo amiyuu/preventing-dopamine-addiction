@@ -1,37 +1,136 @@
 // 拡張機能全体で共有する設定値。
-// content script・popup からは <script> / manifest の js 配列で読み込み、
+// content script・popup・options からは <script> / manifest の js 配列で読み込み、
 // service worker からは importScripts で読み込む（ES modules を使わない構成）。
 const DOPA_CONFIG = {
-  // 監視対象（URL がこれらの正規表現に一致するときだけ計測・劣化させる）
+  // コードの版。content script を変えたら上げる。
+  // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
+  // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
+  codeVersion: "0.4.0-multi-site-unlock",
+  // 監視対象。kind によって判定の初期値が変わる
+  //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
+  //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。タイトルで判定する
+  //   feed  : タイトル判定はせず、常に「暇つぶし」扱い（TikTok・X・Instagram）。
+  //           動画がなくても、スクロールなどの操作がある間は見ているとみなす（feedIdleSec）
+  // popup でチェックを外したサイト（settings.disabledSiteIds）は監視しない
   targets: [
-    { id: "youtube-shorts", label: "YouTube Shorts", pattern: "^https://www\\.youtube\\.com/shorts/" },
-    { id: "tiktok", label: "TikTok", pattern: "^https://www\\.tiktok\\.com/" },
-    { id: "x", label: "X", pattern: "^https://x\\.com/" },
-    { id: "instagram", label: "Instagram", pattern: "^https://www\\.instagram\\.com/" }
+    { id: "youtube-shorts", label: "YouTube Shorts", pattern: "^https://(www|m)\\.youtube\\.com/shorts/", kind: "shorts" },
+    { id: "youtube-watch", label: "YouTube 動画", pattern: "^https://(www|m)\\.youtube\\.com/watch", kind: "watch" },
+    { id: "tiktok", label: "TikTok", pattern: "^https://www\\.tiktok\\.com/", kind: "feed" },
+    { id: "x", label: "X", pattern: "^https://(x|twitter)\\.com/", kind: "feed" },
+    { id: "instagram", label: "Instagram", pattern: "^https://www\\.instagram\\.com/", kind: "feed" }
   ],
+  // feed のサイトで、最後の操作（スクロール・クリック・キー）からこの秒数たつと「見ていない」とみなす
+  feedIdleSec: 20,
 
-  // 劣化の段階（劣化ポイント = fatigueSec → 適用する CSS filter）
-  // 揺れ・点滅は使わない方針（企画書 3章）
+  // 解除の儀式：劣化中に「深呼吸して元に戻す」を押すと、breathSec 秒の深呼吸画面のあと、
+  // minutes 分だけ見た目の劣化と広告を止める。解除中も視聴時間は数え続けるので、
+  // 解除が終わると、その間に進んだぶんの劣化に戻る（デモ用倍速モードでは時間も倍速）
+  unlock: { minutes: 3, breathSec: 5 },
+
+  // 劣化の段階（劣化ポイント[秒] → 見た目・音）。段階の間は線形補間する。
+  // 揺れ・点滅は使わない（光過敏・映像酔い対策）
   levels: [
-    { afterSec: 0, filter: "none" },
-    { afterSec: 5 * 60, filter: "saturate(0.6)" },
-    { afterSec: 10 * 60, filter: "saturate(0.3) blur(0.5px)" },
-    { afterSec: 15 * 60, filter: "saturate(0) blur(1.5px) contrast(0.8)" }
+    { afterSec: 0, saturate: 1, blur: 0, ghost: 0, volume: 1 },
+    { afterSec: 3 * 60, saturate: 0.6, blur: 0, ghost: 0.12, volume: 0.8 },
+    { afterSec: 6 * 60, saturate: 0.3, blur: 0.8, ghost: 0.25, volume: 0.55 },
+    { afterSec: 9 * 60, saturate: 0.05, blur: 1.8, ghost: 0.4, volume: 0.35 }
+  ],
+  // 偽広告が最初に出る劣化ポイント
+  adAfterSec: 12 * 60,
+  // × で閉じたあと、次に偽広告が出るまでの劣化ポイント
+  adRepeatSec: 2 * 60,
+  // 劣化が始まってから限界ラインまでの間、この劣化ポイントごとに「軽い広告」（通知・バナー等）を出す
+  nudgeEverySec: 150,
+  // 軽い広告が自動で消えるまでの秒数（実時間）
+  nudgeAutoHideSec: 10,
+
+  // 広告フォーマット（ダッシュボードの表示名）
+  //   heavy: 限界ラインで出る。動画を止め、閉じるまで操作をブロック
+  //   light: 劣化の途中で出る。動画は止めず、放っておくと消える
+  adFormats: {
+    interstitial: { label: "全画面ポップアップ", heavy: true },
+    preroll: { label: "動画広告風（スキップまで5秒）", heavy: true },
+    shuffle: { label: "ボタン位置シャッフル", heavy: true },
+    cookie: { label: "Cookie 同意バナー風", heavy: true },
+    lottery: { label: "当選おめでとう風", heavy: true },
+    banner: { label: "下から出るバナー", heavy: false },
+    toast: { label: "プッシュ通知風", heavy: false },
+    chat: { label: "チャットウィジェット風", heavy: false }
+  },
+  // 見ていないとき、1秒あたりに回復する劣化ポイント（タブの開き直しで逃げられないよう控えめに）
+  recoveryRate: 0.5,
+  // 暇つぶしをやめてから回復が始まるまでの秒数（YouTube のトップで次の動画を探している間は回復しない）
+  recoveryGraceSec: 90,
+  // 1日の自由視聴時間（分）の選択肢。この時間までは普通に見られ、超えた分から劣化・広告が始まる
+  budgetOptions: [0, 10, 15, 20, 30, 45, 60, 90, 120],
+  // デモ用倍速モードでの自由視聴時間（分・倍率込み）。×10 なら実時間12秒
+  demoBudgetMin: 2,
+  // 自由視聴時間を超えたら、その日はこの劣化ポイントより下には戻らない（ほぼ白黒）。
+  // さらに 超えた時間 × overFloorRatio だけ下限が上がり、最大で限界ライン（広告）まで。
+  // タブを閉じても・再読み込みしても・しばらく離れても戻らない。学習動画を見ている間だけ色が戻る
+  overFloorBaseSec: 9 * 60,
+  overFloorRatio: 0.5,
+  // Shorts のタイトルをまとめて判定する間隔（秒）
+  judgeIntervalSec: 60,
+  // デモ用倍速モードの倍率（劣化・回復・判定間隔すべてに掛かる）
+  demoScale: 10,
+  // スワイプ（Shorts の切替）が速いほど劣化が速くなる
+  swipe: { windowSec: 60, boostPerSwipe: 0.1, maxBoost: 2 },
+
+  // AI が使えないときのローカル判定用キーワード（小文字で比較）
+  keywords: {
+    study: [
+      "講義", "解説", "勉強", "授業", "入門", "講座", "対策", "問題", "演習", "論文", "研究",
+      "プログラミング", "数学", "物理", "化学", "英語", "英単語", "toeic", "toefl", "英検",
+      "資格", "試験", "lecture", "tutorial", "course", "how to", "explained", "study with me",
+      "作業用", "ポモドーロ", "python", "javascript", "統計", "経済"
+    ],
+    waste: [
+      "#shorts", "切り抜き", "爆笑", "ドッキリ", "あるある", "歌ってみた", "踊ってみた",
+      "ゲーム実況", "神回", "放送事故", "閲覧注意", "ガチャ", "モッパン", "vlog", "funny",
+      "prank", "meme", "challenge", "reaction"
+    ]
+  },
+
+  // 反実仮想（「今、◯◯分の時間が消えました」）の単位。AI 判定時は目標に合わせて差し替わる
+  counterfactualUnits: [
+    { unit: "英単語", counter: "個", perMinute: 3 },
+    { unit: "問題集の問題", counter: "問", perMinute: 0.5 },
+    { unit: "本", counter: "ページ", perMinute: 1 },
+    { unit: "腕立て伏せ", counter: "回", perMinute: 15 }
   ],
 
-  // 解除の儀式をしたあと、劣化を止めておく時間（分）
-  // ※ 解除中も視聴秒数は数え続ける。解除が終わると、その分進んだ段階に戻る
-  unlockMinutes: 3,
+  ai: {
+    defaultModels: { gemini: "gemini-2.5-flash", openai: "gpt-4o-mini" },
+    timeoutMs: 15000
+  },
 
-  // Shorts から離れていた 1 秒あたりに回復する劣化ポイント
-  // 0.5 なら「離れた 2 秒で 1 ポイント回復」= 見た時間の 2 倍休めば元に戻る
-  recoveryRate: 0.5,
+  defaultSettings: {
+    enabled: true,
+    onboarded: false,
+    demoMode: false,
+    goal: "",
+    studyUrl: "",
+    idealText: "",
+    pastEffort: "",
+    context: "",
+    aiProvider: "none", // none | gemini | openai
+    apiKey: "",
+    model: "",
+    shareActivity: true, // AI 連携時、今日の利用状況（集計）もコンテキストとして共有する
+    studyKeywords: "", // 学習とみなすキーワード（動画タイトルと照合・カンマ区切り）
+    dailyBudgetMin: 30, // 1日の自由視聴時間（分）。暇つぶし判定の視聴だけを数える
+    pendingBudget: null, // 上限をゆるめる変更は翌日から有効 { min, from: "YYYY-MM-DD" }
+    disabledSiteIds: [] // 監視しないサイトの id（targets の id）
+  },
 
   // chrome.storage のキー
   storageKeys: {
     settings: "dopa:settings",
-    usage: "dopa:usage",
-    unlockUntil: "dopa:unlockUntil" // 解除が終わる時刻（ミリ秒のタイムスタンプ）
+    usage: "dopa:usage", // 今日の集計（service worker だけが書き込む）
+    history: "dopa:history", // 過去の日ごとの集計
+    state: "dopa:state", // 劣化ポイントなど（content script が書き込む）
+    pack: "dopa:pack" // 広告文・小さな一歩などの文言パック（service worker が AI で生成）
   }
 };
 

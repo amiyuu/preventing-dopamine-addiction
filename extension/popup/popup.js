@@ -1,121 +1,125 @@
-// ポップアップ
-// 役割：今日の視聴時間・劣化レベル・サイト別の内訳の表示、監視するサイトの ON/OFF。
-//
-// ===== 機能5-B：サイト別の内訳と、監視するサイトの ON/OFF =====
-// ゴール：ポップアップに targets のサイトが一覧で並び、それぞれ今日の視聴時間が出ること。
-//         チェックを外したサイトは監視されなくなること（そのサイトでは数えず、劣化もしない）。
-//         ポップアップを閉じて開き直しても、チェックの状態が残っていること。
+// ポップアップ：今日の状態の表示、有効/無効・デモモードの切替、劣化リセット。
 (async () => {
-  // 機能5-B で targets も使うので取り出しを追加した
-  const { targets, levels, storageKeys } = globalThis.DOPA_CONFIG;
+  const C = globalThis.DOPA_CONFIG;
+  const S = globalThis.DOPA_STORE;
+  const $ = (id) => document.getElementById(id);
 
-  // 秒数を "12分 34秒" の形の文字列にする
-  // 例：754 秒 → 12分 34秒
-  const formatTime = (sec) => {
-    const min = Math.floor(sec / 60);
-    const s = sec % 60;
-    return `${min}分 ${s}秒`;
-  };
+  $("scale").textContent = C.demoScale;
 
-  // ---------- ここから機能5-B：設定の読み書き ----------
-
-  // 設定を読み出す（保存がなければ「全部監視する」）（完成済み）
-  const settingsData = await chrome.storage.local.get(storageKeys.settings);
-  const settings = DopaUsage.normalizeSettings(settingsData[storageKeys.settings]);
-
-  // 設定を保存する（完成済み）
-  const saveSettings = async () => {
-    await chrome.storage.local.set({ [storageKeys.settings]: settings });
-  };
-
-  // ---------- サイト別の一覧を作る（ポップアップを開いたときに1回だけ） ----------
-  // ※ 1秒ごとに作り直すと、クリックの途中でチェックボックスが入れ替わってしまうので、
-  //    一覧は1回だけ作り、時間の文字だけを render で書き換える
-  const siteList = document.getElementById("site-list");
-
-  targets.forEach((target) => {
-    // <li><label><input type="checkbox"> YouTube Shorts</label><span>12分 34秒</span></li> を作る
+  // ---- サイト別の一覧（開いたときに1回だけ作り、時間の文字だけを render で書き換える） ----
+  // 1秒ごとに作り直すと、クリックの途中でチェックボックスが入れ替わってしまうため
+  const siteRows = {};
+  for (const t of C.targets) {
     const li = document.createElement("li");
     const label = document.createElement("label");
-    const checkbox = document.createElement("input");
-    checkbox.type = "checkbox";
-
-    // 監視中のサイトならチェックを入れておく
-    // ヒント：「監視しないサイトの一覧（settings.disabledSiteIds）」に target.id が「含まれていない」なら監視中。
-    //         配列に値が含まれているかを true / false で返すメソッドは？
-    checkbox.checked = settings.disabledSiteIds.indexOf(target.id) === -1;
-
-    // チェックが切り替わったら、設定を書き換えて保存する
-    checkbox.addEventListener("change", async () => {
-      if (checkbox.checked) {
-        // チェックを入れた = 監視する → 一覧から target.id を「取り除く」
-        // ヒント：条件に合うものだけを残した新しい配列を作るメソッド。「target.id ではないもの」を残す
-        settings.disabledSiteIds = settings.disabledSiteIds.filter((id) => id !== target.id);
-      } else {
-        // チェックを外した = 監視しない → 一覧に target.id を「追加する」
-        // ヒント：元の配列の中身を全部広げて（スプレッド構文 ...）、最後に target.id を足した新しい配列
-        settings.disabledSiteIds = [...settings.disabledSiteIds, target.id];
-      }
-      await saveSettings();
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.addEventListener("change", async () => {
+      const off = new Set((await S.getSettings()).disabledSiteIds || []);
+      if (box.checked) off.delete(t.id);
+      else off.add(t.id);
+      await S.saveSettings({ disabledSiteIds: [...off] });
+      render();
     });
-
-    label.append(checkbox, target.label);
-
-    // 時間を表示する場所。render から見つけられるよう id を付けておく（例：time-tiktok）
+    label.append(box, t.label);
     const time = document.createElement("span");
     time.className = "site-time";
-    time.id = `time-${target.id}`;
-
     li.append(label, time);
-    siteList.append(li);
-  });
+    $("site-list").append(li);
+    siteRows[t.id] = { li, box, time };
+  }
 
-  // ---------- 表示の更新 ----------
+  async function render() {
+    const [settings, usage, state] = await Promise.all([S.getSettings(), S.getUsage(), S.getState()]);
 
-  // 最後に storage から受け取った視聴データ（1秒ごとの再表示で使う）
-  let latestUsage;
+    $("status").textContent = settings.enabled ? "有効" : "無効";
+    $("status").classList.toggle("off", !settings.enabled);
+    $("enabled").checked = settings.enabled;
+    $("demo").checked = settings.demoMode;
+    // リセットは抜け道になるのでデモモード中だけ
+    $("reset").hidden = !settings.demoMode;
 
-  // 受け取った視聴データで、ポップアップの表示を書き換える
-  const render = (rawUsage) => {
-    const now = Date.now();
-
-    // 保存がない・今日でない・古い形のデータを整える
-    const usage = DopaUsage.normalize(rawUsage, now);
-
-    // 劣化レベルは「今この瞬間の」劣化ポイント（回復込み）で決める
-    const fatigue = DopaUsage.recover(usage, now).fatigueSec;
-
-    const index = DopaUsage.levelIndexFor(fatigue);
-    const maxLevel = levels.length - 1;
-
-    document.getElementById("watch-time").textContent = formatTime(usage.totalSec);
-
-    // 劣化レベルを ■ と □ で表す。例：index = 2, maxLevel = 3 → "■■□"
-    document.getElementById("level-bar").textContent = "■".repeat(index) + "□".repeat(maxLevel - index);
-
-    document.getElementById("level-text").textContent = `${index} / ${maxLevel}`;
-
-    // サイトごとの今日の時間を書き換える
-    targets.forEach((target) => {
-      // ヒント：usage.bySite からそのサイトの秒数を取り出す。まだ一度も見ていないサイトは undefined なので 0 にする
-      const sec = usage.bySite[target.id] ?? 0;
-      document.getElementById(`time-${target.id}`).textContent = formatTime(sec);
-    });
-  };
-
-  // ポップアップを開いたときに、1回表示する
-  const data = await chrome.storage.local.get(storageKeys.usage);
-  latestUsage = data[storageKeys.usage];
-  render(latestUsage);
-
-  // storage の値が変わるたびに、表示を更新する
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === "local" && changes[storageKeys.usage]) {
-      latestUsage = changes[storageKeys.usage].newValue;
-      render(latestUsage);
+    $("goal").innerHTML = "";
+    if (settings.goal) {
+      $("goal").append("目標：");
+      const strong = document.createElement("strong");
+      strong.textContent = settings.goal;
+      $("goal").append(strong);
+    } else {
+      $("goal").textContent = "まだ目標が設定されていません";
     }
-  });
 
-  // 離れている間の回復も表示されるよう、1 秒ごとに表示し直す
-  setInterval(() => render(latestUsage), 1000);
+    const budgetMin = S.budgetMin(settings);
+    const usedMin = state.wasteVirtual / 60;
+    const left = Math.round(budgetMin - usedMin);
+    const over = usedMin >= budgetMin;
+    $("budget").textContent = !over ? `残り ${Math.max(0, left)}分 / ${budgetMin}分` : `${Math.round(usedMin - budgetMin)}分 オーバー / ${budgetMin}分`;
+    $("budget").classList.toggle("over", over);
+    $("budget-fill").style.width = `${budgetMin > 0 ? Math.min(100, (usedMin / budgetMin) * 100) : 100}%`;
+
+    const pct = Math.min(100, (state.degradeSec / C.adAfterSec) * 100);
+    $("meter-fill").style.width = `${pct}%`;
+    const unlockLeft = Math.ceil(((state.unlockUntil || 0) - Date.now()) / 60000);
+    $("level").textContent =
+      (pct >= 100 ? "限界ライン：未来の自分が待っています" : pct > 0 ? `世界の色あせ度 ${Math.round(pct)}%` : "世界は鮮やかです") +
+      (unlockLeft > 0 ? `（深呼吸で一時解除中・あと${unlockLeft}分）` : "");
+
+    $("waste").textContent = `${Math.round(usage.wasteSec / 60)}分`;
+    $("study").textContent = `${Math.round(usage.studySec / 60)}分`;
+    $("invested").textContent = `${usage.invested}回`;
+
+    const off = new Set(settings.disabledSiteIds || []);
+    for (const t of C.targets) {
+      const row = siteRows[t.id];
+      row.box.checked = !off.has(t.id);
+      row.li.classList.toggle("off", off.has(t.id));
+      row.time.textContent = off.has(t.id) ? "監視しない" : `${Math.round((usage.bySite?.[t.id] || 0) / 60)}分`;
+    }
+  }
+
+  $("enabled").addEventListener("change", async (e) => {
+    await S.saveSettings({ enabled: e.target.checked });
+    render();
+  });
+  $("demo").addEventListener("change", async (e) => {
+    await S.saveSettings({ demoMode: e.target.checked });
+    render();
+  });
+  $("reset").addEventListener("click", async () => {
+    if (!(await S.getSettings()).demoMode) return;
+    await S.resetState();
+    render();
+  });
+  $("open-dashboard").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+  // content script が入るページ（manifest の matches）を正規表現にする。例：https://x.com/* → ^https://x\.com/.*$
+  const matchPatterns = chrome.runtime
+    .getManifest()
+    .content_scripts.flatMap((cs) => cs.matches)
+    .map((m) => new RegExp(`^${m.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`));
+
+  // 開いている監視対象のタブ（YouTube・TikTok・X・Instagram）で最新の content script が動いているか確認する
+  async function checkTab() {
+    const warn = $("tab-warning");
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id || !matchPatterns.some((re) => re.test(tab.url || ""))) return; // 対象外のページでは何もしない
+    let res = null;
+    try {
+      res = await chrome.tabs.sendMessage(tab.id, { type: "ping" });
+    } catch {
+      res = null;
+    }
+    const show = (html) => {
+      warn.innerHTML = html;
+      warn.hidden = false;
+    };
+    const reloadSteps = "<code>chrome://extensions</code> で Dopa Guard の ↻ を押してから、このタブを再読み込みしてください。";
+    if (!res) return show(`このタブでは Dopa Guard が動いていないか、古い版が動いています。${reloadSteps}`);
+    if (res.codeVersion !== C.codeVersion) return show(`このタブでは古い版（${res.codeVersion || "不明"}）が動いています。${reloadSteps}`);
+    if (res.lastError) return show(`エラーが起きています：${res.lastError.replace(/</g, "&lt;")}`);
+  }
+
+  await render();
+  checkTab();
+  setInterval(render, 2000);
 })();
