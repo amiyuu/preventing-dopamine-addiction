@@ -1,10 +1,10 @@
 // バックグラウンド（service worker）
 // 役割：
 //   - 集計（usage / history）の唯一の書き込み役
-//   - タイトル群の学習/暇つぶし判定（AI があれば AI、なければローカルのキーワード判定）
+//   - タイトル群の学習/暇つぶし判定（通常動画はルール判定→保留だけ AI、Shorts は AI かキーワード判定）
 //   - 偽広告から学習先への遷移
 //   - 離脱（タブ閉鎖・学習先へ遷移）を検知して AI コーチングを生成
-importScripts("../shared/config.js", "../shared/store.js", "../shared/copy.js");
+importScripts("../shared/config.js", "../shared/store.js", "../shared/copy.js", "../shared/classifier.js");
 
 const C = DOPA_CONFIG;
 const S = DOPA_STORE;
@@ -112,10 +112,12 @@ function validUnit(u) {
 }
 
 // ===== 判定 =====
-function localJudge(titles, kind, s) {
-  const split = (t) => (t || "").toLowerCase().split(/[\s、,，・/]+/).filter((w) => w.length >= 2);
-  const goalWords = split(s.goal);
-  const myWords = split(s.studyKeywords);
+const splitWords = (t) => (t || "").toLowerCase().split(/[\s、,，・/]+/).filter((w) => w.length >= 2);
+
+// Shorts 用
+function localJudge(titles, s) {
+  const goalWords = splitWords(s.goal);
+  const myWords = splitWords(s.studyKeywords);
   let study = 0;
   let waste = 0;
   for (const raw of titles) {
@@ -138,10 +140,22 @@ const JUDGE_SYSTEM = `あなたはユーザーの YouTube 視聴が「目標に�
 次の JSON だけを返してください：
 {"label":"study" または "waste","reason":"30字以内の理由","unit":{"unit":"目標に沿った行動の名詞（例：英単語、過去問、腕立て伏せ）","counter":"助数詞（例：個、問、回）","perMinute":その行動を1分で何回できるかの数値}}`;
 
-async function judge({ titles, kind }) {
+// 通常動画：ルールで決まればそれを使い、保留のときだけ AI に聞く（AI がなければ保留のまま）
+async function judgeWatch(meta) {
   const s = await S.getSettings();
-  const local = localJudge(titles, kind, s);
-  if (!hasAI(s)) return { ...local, source: "local" };
+  const r = DOPA_CLASSIFIER.classify(meta, { studyKeywords: splitWords(s.studyKeywords) });
+  const result = { label: r.label, reason: r.reasons.join("、") || "手がかりなし", source: "rules" };
+  return r.label === "unsure" ? judgeWithAI([meta.title], "watch", s, result) : result;
+}
+
+async function judgeShorts(titles) {
+  const s = await S.getSettings();
+  return judgeWithAI(titles, "shorts", s, localJudge(titles, s));
+}
+
+// AI が使えない・失敗したときは local（ルールやキーワードの結果）を返す
+async function judgeWithAI(titles, kind, s, local) {
+  if (!hasAI(s)) return { source: "local", ...local };
 
   const key = `${s.goal}|${kind}|${titles.join("|")}`;
   if (judgeCache.has(key)) return judgeCache.get(key);
@@ -366,7 +380,16 @@ const handlers = {
     return { ok: true };
   },
 
-  judge: (msg) => judge({ titles: (msg.titles || []).map(String).slice(0, 10), kind: msg.kind === "shorts" ? "shorts" : "watch" }),
+  judge(msg) {
+    if (msg.kind === "shorts") return judgeShorts((msg.titles || []).map(String).slice(0, 10));
+    const m = msg.meta || {};
+    return judgeWatch({
+      title: String(m.title || "").slice(0, 300),
+      description: String(m.description || "").slice(0, 6000),
+      category: typeof m.category === "string" ? m.category : null,
+      hasGameCard: m.hasGameCard === true
+    });
+  },
 
   async goToStudy(msg, sender) {
     const s = await S.getSettings();

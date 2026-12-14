@@ -7,9 +7,13 @@
 
 ## MVP でできること（YouTube・TikTok・X・Instagram）
 
-1. **判定**：Shorts と TikTok・X・Instagram は「暇つぶし」扱い（TikTok・X・Instagram は動画がなくても、スクロールなどの操作がある間は見ているとみなす）。通常動画はタイトルで判定し、学習動画なら邪魔しない。AI オフ時は、目標・学習キーワード（設定で追加可）に当たらない動画は暇つぶし扱い
-   - AI 連携オフ：端末内のキーワード判定（外部送信なし）
-   - AI 連携オン：Gemini / OpenAI にタイトルを送って判定（失敗時はキーワード判定にフォールバック）
+1. **判定**：Shorts と TikTok・X・Instagram は「暇つぶし」扱い（TikTok・X・Instagram は動画がなくても、スクロールなどの操作がある間は見ているとみなす）。通常動画は次の順に端末内で判定し、学習動画なら邪魔しない（`shared/classifier.js`）
+   1. 設定で登録した学習キーワードがタイトルにある → 学習
+   2. 概要欄にゲーム枠がある → 暇つぶし（概要欄を開いたときだけ分かる。自動では開かない）
+   3. どちらもない → カテゴリ・タイトル・ハッシュタグの点数制。どちらとも言えない動画は「保留」
+   - AI 連携オフ：保留の動画は時間を数えず、劣化も回復もさせない。Shorts はキーワード判定（外部送信なし）
+   - AI 連携オン：保留の動画と Shorts だけ Gemini / OpenAI にタイトルを送って判定（失敗時は保留／キーワード判定のまま）
+   - **YouTube への追加アクセスはしない**：本人が開いたページに既にある情報だけを読む。通信・自動遷移・自動クリック・概要欄の自動展開は禁止（利用規約の「自動化された手段でのアクセス」禁止のため）
 2. **劣化**：暇つぶし視聴が続くと、画面が色あせてぼやけ、音量が下がり、「見すぎた未来の自分」が動画に浮かび上がる。Shorts を速くスワイプするほど劣化も速くなる
 3. **反実仮想**：「今日、英単語45個分の時間（15分）が消えました」と表示
 4. **未来からの広告**：ネットに蔓延る広告のパロディで「未来／過去／見すぎた未来の自分」が語りかける。形式×語り手を毎回ランダムに組み合わせて慣れを防ぐ
@@ -42,6 +46,7 @@ extension/
 ├── manifest.json
 ├── shared/
 │   ├── config.js        # 共通設定（劣化段階・閾値・キーワード・storage キー）
+│   ├── classifier.js    # 通常動画の学習／暇つぶし／保留の判定
 │   ├── store.js         # chrome.storage ヘルパー
 │   └── copy.js          # 広告・通知の文言（AI パック＋テンプレート）
 ├── content/             # YouTube・TikTok・X・Instagram に注入（manifest の js 配列の順に読み込み）
@@ -68,7 +73,7 @@ extension/
 
 | メッセージ | 送り元 → 先 | 内容 |
 |---|---|---|
-| `judge` | content → SW | `{ kind, titles }` → `{ label: "study"｜"waste", reason, unit?, source }` |
+| `judge` | content → SW | Shorts `{ kind, titles }`、通常動画 `{ kind, meta }` → `{ label: "study"｜"waste"｜"unsure", reason, unit?, source }` |
 | `track` | content → SW | `{ waste, study, hour }`（秒、10秒ごと） |
 | `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab", detail: { format, persona } }` |
 | `heartbeat` | content → SW | 視聴中のタブとして記録（タブ閉鎖の検知用） |

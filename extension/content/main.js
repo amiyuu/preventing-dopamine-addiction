@@ -47,31 +47,53 @@
   let watchJudge = null; // 今見ている通常動画の判定
   let lastJudgeAt = 0;
   let lastJudgeKey = "";
+  let watchJudgeKey = "";
+  let watchSince = Date.now(); // 今の通常動画を開いた時刻
   let judging = false;
   let unit = null; // AI が返した反実仮想の単位
 
   function effectiveLabel(kind) {
     if (kind === "shorts") return shortsJudge?.label || "waste";
-    if (kind === "watch") return watchJudge?.label || "unknown";
+    // 保留（unsure）は判定待ちと同じ扱い：時間を数えず、劣化も回復もさせない
+    if (kind === "watch") return ["study", "waste"].includes(watchJudge?.label) ? watchJudge.label : "unknown";
     if (kind === "feed") return "waste"; // TikTok・X・Instagram はタイトル判定をせず、常に暇つぶし扱い
     return null;
   }
 
-  async function requestJudge(kind) {
-    const titles = detector.recentTitles(kind, kind === "watch" ? 1 : 8);
+  // 通常動画：カテゴリ・ゲーム枠・タイトルなどで判定する。
+  // 材料が増えたとき（概要欄を開いてゲーム枠が見えた等）と、学習キーワードを変えたときは判定し直す
+  async function judgeWatch() {
+    if (judging) return;
+    const meta = detector.watchMeta();
+    if (!meta) return;
+    // カテゴリが読めるまで少し待つ。読めなければタイトルだけで判定する
+    if (!meta.ready && Date.now() - watchSince < C.metaWaitSec * 1000) return;
+    const key = [meta.videoId, meta.title, meta.category, meta.hasGameCard, settings.studyKeywords].join("|");
+    if (key === watchJudgeKey && watchJudge) return;
+    judging = true;
+    const r = await DOPA.send({ type: "judge", kind: "watch", meta });
+    judging = false;
+    if (!r || new URL(location.href).searchParams.get("v") !== meta.videoId) return;
+    watchJudgeKey = key;
+    watchJudge = r;
+    if (r.unit) unit = r.unit;
+    console.debug(`[Dopa Guard] 判定(${r.source}):`, r.label, r.reason, meta.title);
+  }
+
+  // Shorts：直近のタイトルをまとめて判定する
+  async function judgeShorts() {
+    const titles = detector.recentTitles("shorts", 8);
     if (!titles.length || judging) return;
-    const key = `${kind}|${titles.join("|")}`;
+    const key = titles.join("|");
     if (key === lastJudgeKey) return;
     judging = true;
     lastJudgeAt = Date.now();
-    const url = location.href;
-    const r = await DOPA.send({ type: "judge", kind, titles });
+    const r = await DOPA.send({ type: "judge", kind: "shorts", titles });
     judging = false;
     if (!r) return;
     lastJudgeKey = key;
     if (r.unit) unit = r.unit;
-    if (kind === "shorts") shortsJudge = r;
-    else if (location.href === url) watchJudge = r;
+    shortsJudge = r;
     console.debug(`[Dopa Guard] 判定(${r.source}):`, r.label, r.reason, titles);
   }
 
@@ -258,10 +280,13 @@
 
     const { urlChanged, newTitle } = detector.poll();
     const kind = detector.kind();
-    if (urlChanged && kind === "watch") watchJudge = null;
-    if (newTitle && kind === "watch") requestJudge("watch");
+    if (urlChanged) {
+      watchJudge = null;
+      watchSince = now;
+    }
+    if (kind === "watch") judgeWatch();
     if (kind === "shorts" && (newTitle || urlChanged) && now - lastJudgeAt > (C.judgeIntervalSec * 1000) / scale()) {
-      requestJudge("shorts");
+      judgeShorts();
     }
 
     // 別タブ表示中は state を触らない（表示中のタブが持ち主）
