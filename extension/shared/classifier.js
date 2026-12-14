@@ -4,15 +4,16 @@
 //   3. どちらもない → カテゴリ・タイトル・ハッシュタグの点数制。はっきりしなければ "unsure"（保留）
 (() => {
   const RULES = {
-    studyAt: 3, // この点以上なら学習
-    wasteAt: -2, // この点以下なら暇つぶし。間は保留
+    studyAt: 2, // この点以上なら学習
+    wasteAt: -1, // この点以下なら暇つぶし。間は保留
 
     category: {
       Education: 3,
       "Science & Technology": 1,
-      "Howto & Style": 0,
-      "News & Politics": 0,
-      "Nonprofits & Activism": 0,
+      "Howto & Style": -1,
+      "News & Politics": 1,
+      "Nonprofits": 1,
+      "Activism": 0,
       "People & Blogs": -1,
       "Travel & Events": -2,
       "Autos & Vehicles": -2,
