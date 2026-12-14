@@ -78,7 +78,7 @@
   // ---- 音のこもり（Web Audio API のローパスフィルタ） ----
   //   <video> ──▶ source ──▶ filter（高い音をカット）──▶ スピーカー
   let audioCtx = null;
-  const filters = new WeakMap(); // video → BiquadFilterNode（1本の video につなげるのは一生に1回だけ）
+  const filters = new WeakMap(); // video → BiquadFilterNode の配列（1本の video につなげるのは一生に1回だけ）
 
   function getAudioCtx() {
     if (!audioCtx) audioCtx = new AudioContext();
@@ -91,19 +91,26 @@
   // YouTube・Instagram・X は blob: の URL で再生しているので安全。それ以外はつながない（音量の減衰だけ）
   const canHook = (v) => v.currentSrc.startsWith("blob:");
 
-  // video をフィルタにつなぐ。つなげなければ null
+  // video をフィルタにつなぐ。つないだフィルタの配列を返す。つなげなければ null
   function hook(v) {
     const ctx = getAudioCtx();
     // 止まったままの AudioContext につなぐと、音が消えてしまう
     if (ctx.state !== "running" || !canHook(v)) return null;
     try {
       const source = ctx.createMediaElementSource(v);
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      source.connect(filter);
-      filter.connect(ctx.destination);
-      filters.set(v, filter);
-      return filter;
+      // フィルタを muffleStages 個つなげる：source ─▶ f ─▶ f ─▶ f ─▶ スピーカー
+      const chain = [];
+      let last = source; // 今いちばん後ろにあるノード
+      for (let i = 0; i < C.muffleStages; i++) {
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass";
+        last.connect(f);
+        chain.push(f);
+        last = f;
+      }
+      last.connect(ctx.destination);
+      filters.set(v, chain);
+      return chain;
     } catch (e) {
       // 他の拡張機能がすでにつないでいる場合など
       console.debug("[Dopa Guard] 音のフィルタをつなげませんでした", e);
@@ -125,14 +132,17 @@
   function applyMuffle(hz) {
     const clean = hz >= 19999;
     for (const v of document.querySelectorAll("video")) {
-      let filter = filters.get(v);
-      if (!filter) {
+      let chain = filters.get(v);
+      if (!chain) {
         if (clean) continue; // 劣化していない間は、まだつながない（AudioContext も作らない）
-        filter = hook(v);
-        if (!filter) continue;
+        chain = hook(v);
+        if (!chain) continue;
       }
       // いきなり値を変えると「ブツッ」と鳴るので、0.3秒かけてなめらかに近づける
-      filter.frequency.setTargetAtTime(hz, audioCtx.currentTime, 0.3);
+      // つないだフィルタ全部を、同じ周波数にそろえる
+      chain.forEach((f) => {
+        f.frequency.setTargetAtTime(hz, audioCtx.currentTime, 0.3);
+      });
     }
   }
 

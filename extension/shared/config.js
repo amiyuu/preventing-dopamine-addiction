@@ -36,8 +36,11 @@ const DOPA_CONFIG = {
     { afterSec: 0, saturate: 1, blur: 0, ghost: 0, volume: 1, lowpass: 20000 },
     { afterSec: 3 * 60, saturate: 0.6, blur: 0, ghost: 0.12, volume: 0.8, lowpass: 5000 },
     { afterSec: 6 * 60, saturate: 0.3, blur: 0.8, ghost: 0.25, volume: 0.55, lowpass: 1500 },
-    { afterSec: 9 * 60, saturate: 0.05, blur: 1.8, ghost: 0.4, volume: 0.35, lowpass: 400 }
+    { afterSec: 9 * 60, saturate: 0.05, blur: 1.8, ghost: 0.4, volume: 0.35, lowpass: 500 },
   ],
+  // ローパスフィルタを何段重ねるか。1段だと高い音を「ゆるやか」にしか削れない（1オクターブ上がるごとに約12dB）。
+  // 2段で24dB、3段で36dB … と、重ねるほど「急な崖」のように削れて、はっきりこもる
+  muffleStages: 3,
   // 偽広告が最初に出る劣化ポイント
   adAfterSec: 12 * 60,
   // × で閉じたあと、次に偽広告が出るまでの劣化ポイント
