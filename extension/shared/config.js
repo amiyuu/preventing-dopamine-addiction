@@ -5,10 +5,10 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "0.4.0-multi-site-unlock",
+  codeVersion: "0.5.0-video-classifier",
   // 監視対象。kind によって判定の初期値が変わる
   //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
-  //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。タイトルで判定する
+  //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
   //   feed  : タイトル判定はせず、常に「暇つぶし」扱い（TikTok・X・Instagram）。
   //           動画がなくても、スクロールなどの操作がある間は見ているとみなす（feedIdleSec）
   // popup でチェックを外したサイト（settings.disabledSiteIds）は監視しない
@@ -70,6 +70,8 @@ const DOPA_CONFIG = {
   // タブを閉じても・再読み込みしても・しばらく離れても戻らない。学習動画を見ている間だけ色が戻る
   overFloorBaseSec: 9 * 60,
   overFloorRatio: 0.5,
+  // 通常動画のカテゴリがページに現れるのを待つ秒数（過ぎたらタイトルだけで判定）
+  metaWaitSec: 5,
   // Shorts のタイトルをまとめて判定する間隔（秒）
   judgeIntervalSec: 60,
   // デモ用倍速モードの倍率（劣化・回復・判定間隔すべてに掛かる）
@@ -77,7 +79,7 @@ const DOPA_CONFIG = {
   // スワイプ（Shorts の切替）が速いほど劣化が速くなる
   swipe: { windowSec: 60, boostPerSwipe: 0.1, maxBoost: 2 },
 
-  // AI が使えないときのローカル判定用キーワード（小文字で比較）
+  // Shorts で AI が使えないときのローカル判定用キーワード（小文字で比較）。通常動画は classifier.js
   keywords: {
     study: [
       "講義", "解説", "勉強", "授業", "入門", "講座", "対策", "問題", "演習", "論文", "研究",

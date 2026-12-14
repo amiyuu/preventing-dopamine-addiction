@@ -76,6 +76,52 @@
     return { urlChanged, newTitle };
   }
 
+  // ---- 通常動画の判定材料 ----
+  // 【YouTube の利用規約を守るための約束】
+  // 本人が開いたページに既にある情報を読むだけにする。fetch などの通信・別の動画を開く・
+  // クリックやスクロールの代行・概要欄の自動展開はしない。
+  let cardVideoId = null; // ゲーム枠を見つけた動画の id
+
+  // ページに埋め込まれた検索エンジン向けの構造化データ（JSON-LD の VideoObject）。
+  // 画面遷移の直後は前の動画のものが残っているので、今の動画の id を含むものだけ使う
+  function videoObject(id) {
+    for (const el of document.querySelectorAll('script[type="application/ld+json"]')) {
+      if (!el.textContent.includes(id)) continue;
+      try {
+        const d = JSON.parse(el.textContent);
+        const ids = [d.embedUrl, d["@id"], d.url, d.thumbnailUrl].flat().join(" ");
+        if (d["@type"] === "VideoObject" && ids.includes(id)) return d;
+      } catch {
+        // 読めないデータは使わない
+      }
+    }
+    return null;
+  }
+
+  // 概要欄の「ゲーム」枠。本人が概要欄を開いて見えているときだけ分かる
+  const gameCardVisible = () =>
+    Array.from(document.querySelectorAll("yt-video-attributes-section-view-model")).some(
+      (el) => el.getClientRects().length > 0 && /^(ゲーム|Gaming)$/.test((el.innerText || "").trim().split("\n")[0].trim())
+    );
+
+  // ready: 今の動画のカテゴリまで読めたか（false ならタイトルだけで判定することになる）
+  function watchMeta() {
+    const id = new URL(location.href).searchParams.get("v");
+    if (!id) return null;
+    const d = videoObject(id);
+    if (d && gameCardVisible()) cardVideoId = id;
+    const title = String(d?.name || cleanTitle());
+    if (!title || title === "YouTube") return null;
+    return {
+      videoId: id,
+      title,
+      description: String(d?.description || ""),
+      category: typeof d?.genre === "string" ? d.genre : null,
+      hasGameCard: cardVideoId === id,
+      ready: !!d?.genre
+    };
+  }
+
   function swipesPerMin(windowSec) {
     const cut = Date.now() - windowSec * 1000;
     while (switches.length && switches[0] < cut) switches.shift();
@@ -84,5 +130,5 @@
 
   const recentTitles = (k, n = 8) => titles.filter((x) => x.kind === k).slice(-n).map((x) => x.t);
 
-  DOPA.detector = { target, kind, setDisabled, disabledHere, videos, activeVideo, isPlaying, engaged, poll, swipesPerMin, recentTitles };
+  DOPA.detector = { target, kind, setDisabled, disabledHere, videos, activeVideo, isPlaying, engaged, poll, swipesPerMin, recentTitles, watchMeta };
 })();
