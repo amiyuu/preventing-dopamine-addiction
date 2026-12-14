@@ -39,7 +39,9 @@ function mutateUsage(fn) {
   return run;
 }
 
-async function archive(usage) {
+async function archive(raw) {
+  // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
+  const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, formats, stepsDone } = usage;
   history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, formats, stepsDone });
@@ -192,7 +194,7 @@ async function buildContext() {
       .filter(([, v]) => v.shown > 0)
       .map(([k, v]) => `${C.adFormats[k]?.label || k}：表示${v.shown}回→行動${v.go || 0}回`);
     const recent = history.slice(-7);
-    const avgWaste = recent.length ? Math.round(recent.reduce((a, d) => a + d.wasteSec, 0) / recent.length / 60) : null;
+    const avgWaste = recent.length ? Math.round(recent.reduce((a, d) => a + (d.wasteSec || 0), 0) / recent.length / 60) : null;
     lines.push(
       "",
       "# 今日の利用状況（拡張機能が端末内で集計）",
