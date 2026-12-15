@@ -21,6 +21,10 @@ const DOPA_STORE = (() => {
     hourly: Array(24).fill(0), // 時間帯ごとの暇つぶし秒数
     bySite: {}, // サイトごとの暇つぶし秒数 { "youtube-shorts": 120, "tiktok": 30 }
     formats: {}, // 広告フォーマットごとの { shown, go, dismissed, ignored }
+    // 今日の自由視聴時間と、その変更の記録。デモ用倍速モードの分は demoMin / demo: true に分ける
+    //   log: { at, type, site, demo } ＋ set / change には { from, to, usedSec }
+    //     open … タブでサイトを新しく開いた ／ set … 開いたときに時間を決めた ／ change … 見始めてから変えた
+    budget: { min: null, demoMin: null, log: [] },
     stepsDone: [], // 今日達成した「小さな一歩」の文言
     events: [], // { at, type, detail }
     lastCoaching: null // { at, text, source }
@@ -82,15 +86,56 @@ const DOPA_STORE = (() => {
     return s;
   }
 
-  // 今日有効な自由視聴時間（分）。ゆるめる変更は from の日から有効
+  // 設定画面で決めた自由視聴時間の初期値（分）。長くする変更は from の日から有効
   function configuredBudgetMin(s) {
     const p = s.pendingBudget;
     if (p && p.from <= todayStr()) return p.min;
     return s.dailyBudgetMin ?? C.defaultSettings.dailyBudgetMin;
   }
-  // 実際に使う値（デモ用倍速モード中は短い自由時間）
-  function budgetMin(s) {
-    return s.demoMode ? C.demoBudgetMin : configuredBudgetMin(s);
+  // 今日実際に使う値。今日サイト上で決めた値（usage.budget）があれば優先し、なければ初期値
+  function budgetMin(s, usage) {
+    const b = usage?.date === todayStr() ? usage.budget : null;
+    return s.demoMode ? (b?.demoMin ?? C.demoBudgetMin) : (b?.min ?? configuredBudgetMin(s));
+  }
+
+  // URL → サイトの id（youtube / tiktok / x / instagram）。監視対象外なら null
+  function siteGroup(url) {
+    try {
+      const { hostname } = new URL(url);
+      return C.siteGroups.find((g) => g.hosts.includes(hostname))?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  // 1日分の変更記録を集計する。その日最初の set は「最初の設定」なので、増減には数えない
+  function budgetSummary(budget, demo = false) {
+    const log = (budget?.log || []).filter((e) => !!e.demo === !!demo);
+    const tally = () => ({ count: 0, upCount: 0, upMin: 0, downCount: 0, downMin: 0 });
+    const r = { opens: 0, setMins: [], watching: tally(), reopen: tally(), netMin: 0 };
+    let decided = false;
+    for (const e of log) {
+      if (e.type === "open") {
+        r.opens += 1;
+        continue;
+      }
+      if (e.type === "set") r.setMins.push(e.to);
+      const initial = e.type === "set" && !decided;
+      decided = true;
+      const diff = e.to - e.from;
+      if (initial || diff === 0) continue;
+      const t = e.type === "set" ? r.reopen : r.watching;
+      t.count += 1;
+      if (diff > 0) {
+        t.upCount += 1;
+        t.upMin += diff;
+      } else {
+        t.downCount += 1;
+        t.downMin -= diff;
+      }
+      r.netMin += diff;
+    }
+    return r;
   }
 
   // 自由視聴時間を超えた分から決まる劣化の下限（これより下には回復しない）
@@ -112,7 +157,7 @@ const DOPA_STORE = (() => {
     return d[K.pack] || null;
   }
 
-  return { budgetMin, configuredBudgetMin, degradeFloor, tomorrowStr, getPack, todayStr, emptyUsage, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getState, saveState, resetState };
+  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, getPack, todayStr, emptyUsage, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getState, saveState, resetState };
 })();
 
 globalThis.DOPA_STORE = DOPA_STORE;

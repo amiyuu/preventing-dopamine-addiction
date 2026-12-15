@@ -5,7 +5,7 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "0.5.0-video-classifier",
+  codeVersion: "0.6.0-budget-log",
   // 監視対象。kind によって判定の初期値が変わる
   //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
   //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
@@ -18,6 +18,13 @@ const DOPA_CONFIG = {
     { id: "tiktok", label: "TikTok", pattern: "^https://www\\.tiktok\\.com/", kind: "feed" },
     { id: "x", label: "X", pattern: "^https://(x|twitter)\\.com/", kind: "feed" },
     { id: "instagram", label: "Instagram", pattern: "^https://www\\.instagram\\.com/", kind: "feed" }
+  ],
+  // 「サイトを開いた回数」を数える単位。YouTube は Shorts も通常動画もトップも同じ1つのサイトとして扱う
+  siteGroups: [
+    { id: "youtube", label: "YouTube", hosts: ["www.youtube.com", "m.youtube.com"], targetIds: ["youtube-shorts", "youtube-watch"] },
+    { id: "tiktok", label: "TikTok", hosts: ["www.tiktok.com"], targetIds: ["tiktok"] },
+    { id: "x", label: "X", hosts: ["x.com", "twitter.com"], targetIds: ["x"] },
+    { id: "instagram", label: "Instagram", hosts: ["www.instagram.com"], targetIds: ["instagram"] }
   ],
   // feed のサイトで、最後の操作（スクロール・クリック・キー）からこの秒数たつと「見ていない」とみなす
   feedIdleSec: 20,
@@ -69,6 +76,9 @@ const DOPA_CONFIG = {
   recoveryGraceSec: 90,
   // 1日の自由視聴時間（分）の選択肢。この時間までは普通に見られ、超えた分から劣化・広告が始まる
   budgetOptions: [0, 10, 15, 20, 30, 45, 60, 90, 120],
+  // 視聴中に時間を変えるボタンの刻み（分）と、設定できる最大（分）
+  budgetSteps: [-10, -5, 5, 10],
+  budgetMaxMin: 240,
   // デモ用倍速モードでの自由視聴時間（分・倍率込み）。×10 なら実時間12秒
   demoBudgetMin: 2,
   // 自由視聴時間を超えたら、その日はこの劣化ポイントより下には戻らない（ほぼ白黒）。
@@ -127,8 +137,8 @@ const DOPA_CONFIG = {
     model: "",
     shareActivity: true, // AI 連携時、今日の利用状況（集計）もコンテキストとして共有する
     studyKeywords: "", // 学習とみなすキーワード（動画タイトルと照合・カンマ区切り）
-    dailyBudgetMin: 30, // 1日の自由視聴時間（分）。暇つぶし判定の視聴だけを数える
-    pendingBudget: null, // 上限をゆるめる変更は翌日から有効 { min, from: "YYYY-MM-DD" }
+    dailyBudgetMin: 30, // 1日の自由視聴時間の初期値（分）。その日の値はサイトを開いたとき・視聴中に変えられる（usage.budget）
+    pendingBudget: null, // 初期値を長くする変更は翌日から有効 { min, from: "YYYY-MM-DD" }
     disabledSiteIds: [] // 監視しないサイトの id（targets の id）
   },
 

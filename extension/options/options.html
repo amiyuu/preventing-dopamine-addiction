@@ -48,6 +48,18 @@
         </div>
 
         <div class="card">
+          <h3>時間の設定と変更の記録</h3>
+          <p class="muted">タブでサイトを新しく開いた回数と、自分で決めた時間をどれだけ変えたかの記録です（直近30日分）。その日最初の設定は増減に数えません。</p>
+          <p id="budget-log-note" class="muted"></p>
+          <div class="table-scroll">
+            <table class="formats budget-log">
+              <thead><tr><th>日付</th><th>開いた</th><th>開いたときに設定した時間</th><th>見始めてからの変更</th><th>開き直したときの変更</th><th>増減の合計</th><th>実際の暇つぶし</th></tr></thead>
+              <tbody id="budget-log"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
           <h3>どの広告が効いた？</h3>
           <p class="muted">同じ警告は慣れて効かなくなります。広告の形ごとの「表示 → 行動」の割合です。</p>
           <table class="formats">
@@ -107,10 +119,11 @@
             <small>動画タイトルにこれが含まれると最優先で「学習」として邪魔しません（カンマ区切り）。それ以外の動画は、ゲーム枠・カテゴリ・タイトルなどから端末内で判定します。</small>
           </label>
           <label>
-            1日の自由視聴時間（自分で決める）
+            1日の自由視聴時間の初期値（自分で決める）
             <select name="dailyBudgetMin"></select>
             <small id="budget-note">この時間までは暇つぶし動画も普通に見られます（学習動画は数えません）。超えた分から色あせ・通知・広告が始まり、タブを開き直しても戻りません。
-              時間を<strong>短くする</strong>変更はすぐ、<strong>長くする</strong>変更は明日から有効です。</small>
+              今日の時間は、サイトを開いたときの画面や、視聴中の左下「⏱ 残り◯分」から変えられます（すぐ有効・変更は記録されます）。
+              ここでの初期値は、<strong>短くする</strong>変更はすぐ（今日の時間を決めたあとなら明日から）、<strong>長くする</strong>変更は明日から有効です。</small>
           </label>
 
           <details>

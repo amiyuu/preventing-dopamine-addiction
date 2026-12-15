@@ -49,7 +49,7 @@
       $("goal").textContent = "まだ目標が設定されていません";
     }
 
-    const budgetMin = S.budgetMin(settings);
+    const budgetMin = S.budgetMin(settings, usage);
     const usedMin = state.wasteVirtual / 60;
     const left = Math.round(budgetMin - usedMin);
     const over = usedMin >= budgetMin;
@@ -88,6 +88,7 @@
   $("reset").addEventListener("click", async () => {
     if (!(await S.getSettings()).demoMode) return;
     await S.resetState();
+    await chrome.runtime.sendMessage({ type: "resetDemoBudget" });
     render();
   });
   $("open-dashboard").addEventListener("click", () => chrome.runtime.openOptionsPage());
