@@ -118,6 +118,53 @@ const DOPA_CONFIG = {
     { unit: "腕立て伏せ", counter: "回", perMinute: 15 }
   ],
 
+  // 5秒オンボーディングで選ぶ目標。選ぶと学習先・学習キーワード・反実仮想の単位がまとめて決まる
+  //   studyUrl が空の目標は飛ぶ先がまだ決まっていない（チームで相談中）。空のときは「行く」で設定画面が開く
+  goalPresets: [
+    {
+      id: "english", emoji: "📘", label: "英語",
+      studyUrl: "https://www.duolingo.com/",
+      studyKeywords: "英語, English, TOEIC, 英単語, 英会話, リスニング",
+      units: [{ unit: "英単語", counter: "個", perMinute: 3 }, { unit: "英文", counter: "文", perMinute: 1 }]
+    },
+    {
+      id: "report", emoji: "🎓", label: "大学の課題・レポート",
+      studyUrl: "https://docs.google.com/document/",
+      studyKeywords: "講義, 授業, レポート, 解説, 論文",
+      units: [{ unit: "レポート", counter: "文字", perMinute: 30 }, { unit: "論文", counter: "ページ", perMinute: 0.5 }]
+    },
+    {
+      id: "exam", emoji: "📝", label: "資格・試験",
+      studyUrl: "", // 要相談
+      studyKeywords: "過去問, 資格, 試験対策, 解説",
+      units: [{ unit: "過去問", counter: "問", perMinute: 0.5 }]
+    },
+    {
+      id: "programming", emoji: "💻", label: "プログラミング",
+      studyUrl: "https://atcoder.jp/",
+      studyKeywords: "プログラミング, Python, JavaScript, アルゴリズム",
+      units: [{ unit: "コード", counter: "行", perMinute: 2 }, { unit: "AtCoder の問題", counter: "問", perMinute: 0.1 }]
+    },
+    {
+      id: "exercise", emoji: "💪", label: "運動",
+      studyUrl: "", // 要相談
+      studyKeywords: "筋トレ, ストレッチ, トレーニング",
+      units: [{ unit: "腕立て伏せ", counter: "回", perMinute: 15 }, { unit: "スクワット", counter: "回", perMinute: 20 }]
+    },
+    {
+      id: "reading", emoji: "📖", label: "読書",
+      studyUrl: "https://read.amazon.co.jp/",
+      studyKeywords: "読書, 書評, 要約",
+      units: [{ unit: "本", counter: "ページ", perMinute: 1 }]
+    },
+    {
+      id: "other", emoji: "✏️", label: "その他",
+      studyUrl: "", // 要相談
+      studyKeywords: "",
+      units: [] // 空なら counterfactualUnits を使う
+    }
+  ],
+
   ai: {
     defaultModels: { gemini: "gemini-2.5-flash", openai: "gpt-4o-mini" },
     timeoutMs: 15000
@@ -128,6 +175,7 @@ const DOPA_CONFIG = {
     onboarded: false,
     demoMode: false,
     goal: "",
+    goalId: null, // 5秒オンボーディングで選んだ目標（goalPresets の id）
     studyUrl: "",
     idealText: "",
     pastEffort: "",

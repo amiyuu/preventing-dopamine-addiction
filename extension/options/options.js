@@ -97,6 +97,8 @@
     const before = await S.getSettings();
     const wanted = Number(form.elements.dailyBudgetMin.value);
     const bp = budgetPatch(before, wanted);
+    // 目標を手で書き換えたら、選んだ目標カード（単位など）との結びつきを外す
+    if (patch.goal !== before.goal) patch.goalId = C.goalPresets.find((p) => p.label === patch.goal)?.id ?? null;
     const next = await S.saveSettings({ ...patch, ...bp, onboarded: true });
     fillForm(next);
     $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間の初期値 ${wanted}分 は明日から有効です。` : "保存しました。";
