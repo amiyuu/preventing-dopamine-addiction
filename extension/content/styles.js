@@ -46,6 +46,53 @@
 .breath-sub { margin: 0; font-size: 14px; color: #b8c0cc; }
 .unlock-btn[hidden], .breath[hidden] { display: none; }
 
+/* ===== 自由視聴時間の設定 ===== */
+.budget-ask[hidden], .budget-dock[hidden], .budget-panel[hidden] { display: none; }
+/* サイトを開いたとき */
+.budget-ask {
+  position: fixed; inset: 0; pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(10, 14, 20, 0.72); animation: fade-in 0.3s ease;
+}
+.budget-card {
+  width: min(92vw, 440px); padding: 24px; border-radius: 16px; background: #fff; color: #1d1b16;
+  display: flex; flex-direction: column; gap: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+}
+.budget-card h2 { margin: 0; font-size: 20px; line-height: 1.4; }
+.budget-card p { margin: 0; font-size: 13px; line-height: 1.6; color: #555; }
+.budget-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.budget-choices button, .budget-steps button {
+  padding: 10px 4px; border: 1px solid #ccc; border-radius: 10px; background: #fff; color: #1d1b16;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.budget-choices button[aria-pressed="true"] { border-color: #065fd4; background: #065fd4; color: #fff; }
+.budget-ok {
+  padding: 12px 18px; border: 0; border-radius: 999px; background: #065fd4; color: #fff;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.budget-ok:disabled { opacity: 0.45; cursor: default; }
+.budget-card .budget-error, .budget-panel .budget-error { color: #b3261e; font-size: 12px; }
+.budget-error:empty { display: none; }
+.budget-ask button:focus-visible, .budget-dock button:focus-visible { outline: 3px solid #ffb02e; outline-offset: 2px; }
+/* 視聴中：左下の「残り◯分」。解除ボタン（bottom: 84px）の上に置く */
+.budget-dock {
+  position: fixed; left: 20px; bottom: 136px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+}
+.budget-pill {
+  pointer-events: auto; padding: 8px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(20, 20, 20, 0.78); color: #f2f2f2; font-size: 13px; font-weight: 600;
+}
+.budget-pill:hover { background: rgba(20, 20, 20, 0.95); }
+.budget-pill.over { background: #b3261e; }
+.budget-panel {
+  pointer-events: auto; width: 260px; padding: 14px; border-radius: 14px; background: #fff; color: #1d1b16;
+  display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+.budget-panel p { margin: 0; font-size: 13px; }
+.budget-draft { font-size: 16px; font-weight: 700; }
+.budget-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
 /* ===== 偽広告 ===== */
 .ad-backdrop {
   position: fixed; inset: 0; pointer-events: auto;

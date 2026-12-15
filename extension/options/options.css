@@ -104,6 +104,10 @@ button:disabled { opacity: 0.5; cursor: wait; }
 .formats .heavy { font-size: 11px; color: #fff; background: var(--ink); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
 .formats .light { font-size: 11px; color: var(--ink); background: var(--line); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
 
+/* 時間の設定と変更の記録 */
+.table-scroll { overflow-x: auto; }
+.budget-log { min-width: 820px; }
+
 /* 共有内容のプレビュー */
 details.inner { background: #fffdf9; }
 .context-preview { white-space: pre-wrap; font-size: 12px; line-height: 1.7; background: #f7f3ec; border-radius: 8px; padding: 10px; margin: 0; max-height: 260px; overflow: auto; }

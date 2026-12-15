@@ -44,7 +44,7 @@ async function archive(raw) {
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   // 効果検証の書き出し用に、解除の回数も履歴に残す（⑦は2か所とも同じ）
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, unlocks } = usage;
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks } = usage;
   history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, unlocks });
   await chrome.storage.local.set({ [K.history]: history.slice(-30) });
 }
@@ -213,7 +213,7 @@ async function buildContext() {
     lines.push(
       "",
       "# 今日の利用状況（拡張機能が端末内で集計）",
-      `- 暇つぶし視聴：${Math.round(usage.wasteSec / 60)}分（本人が決めた1日の自由視聴時間：${S.budgetMin(s)}分） ／ 学習視聴：${Math.round(usage.studySec / 60)}分`,
+      `- 暇つぶし視聴：${Math.round(usage.wasteSec / 60)}分（本人が決めた1日の自由視聴時間：${S.budgetMin(s, usage)}分） ／ 学習視聴：${Math.round(usage.studySec / 60)}分`,
       `- 広告から学習先へ移った回数：${usage.invested} ／ ×で閉じた回数：${usage.adDismissed}`,
       `- いちばん暇つぶしが多い時間帯：${usage.hourly[worst] > 0 ? `${worst}時台` : "なし"}`,
       `- サイト別の暇つぶし：${siteText(usage.bySite)}`,
@@ -322,7 +322,26 @@ async function markWatching(tabId) {
   await chrome.storage.session.set({ watching });
 }
 
+// ===== 「タブでサイトを新しく開いた」の検知 =====
+// タブごとに今いるサイトを覚えておく。再読み込みやサイト内の移動では数えず、
+// 別のサイトへ移ったら忘れるので、同じタブで戻ってきたときは新しく1回と数える
+const openKey = (tabId) => `open:${tabId}`;
+
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (info.status !== "complete") return;
+  const key = openKey(tabId);
+  const rec = (await chrome.storage.session.get(key))[key];
+  // 監視対象外のページでは tab.url が読めない（権限がない）ので、その場合も「離れた」とみなす
+  if (rec && S.siteGroup(tab.url) !== rec.site) await chrome.storage.session.remove(key);
+});
+
+function pushBudgetLog(usage, entry) {
+  usage.budget.log.push({ at: Date.now(), ...entry });
+  if (usage.budget.log.length > 500) usage.budget.log = usage.budget.log.slice(-500);
+}
+
 chrome.tabs.onRemoved.addListener(async (tabId) => {
+  await chrome.storage.session.remove(openKey(tabId));
   const d = await chrome.storage.session.get("watching");
   const watching = d.watching || {};
   const at = watching[tabId];
@@ -378,6 +397,47 @@ const handlers = {
 
   async heartbeat(msg, sender) {
     if (sender.tab?.id != null) await markWatching(sender.tab.id);
+    return { ok: true };
+  },
+
+  // サイトを表示したとき。新しく開いたなら1回と数える。ask = 時間をまだ決めていない（再読み込みしても聞き直す）
+  async siteOpen(msg, sender) {
+    const site = S.siteGroup(sender.tab?.url || sender.url);
+    if (!site || sender.tab?.id == null) return { ask: false };
+    const key = openKey(sender.tab.id);
+    const rec = (await chrome.storage.session.get(key))[key];
+    if (rec?.site === site) return { ask: !rec.answered };
+    await chrome.storage.session.set({ [key]: { site, answered: false } });
+    const s = await S.getSettings();
+    await mutateUsage((u) => pushBudgetLog(u, { type: "open", site, demo: !!s.demoMode }));
+    return { ask: true };
+  },
+
+  // 今日の自由視聴時間を決める・変える（すぐ有効）。変更は必ずここを通して記録する
+  async setBudget(msg, sender) {
+    const site = S.siteGroup(sender.tab?.url || sender.url);
+    const to = Number(msg.min);
+    if (!site || !Number.isInteger(to) || to < 0 || to > C.budgetMaxMin) return { ok: false, error: "時間が正しくありません" };
+    const type = msg.phase === "open" ? "set" : "change";
+    const s = await S.getSettings();
+    const demo = !!s.demoMode;
+    const usedSec = Math.max(0, Math.round(Number(msg.usedSec) || 0));
+    await mutateUsage((u) => {
+      const from = S.budgetMin(s, u);
+      if (type === "change" && from === to) return;
+      u.budget = { ...u.budget, [demo ? "demoMin" : "min"]: to };
+      pushBudgetLog(u, { type, site, demo, from, to, usedSec });
+      pushEvent(u, type === "set" ? "budgetSet" : "budgetChanged", { from, to });
+    });
+    if (type === "set" && sender.tab?.id != null) await chrome.storage.session.set({ [openKey(sender.tab.id)]: { site, answered: true } });
+    return { ok: true };
+  },
+
+  // デモのやり直し用：デモ中に変えた時間だけを元に戻す（記録は残す）
+  async resetDemoBudget() {
+    await mutateUsage((u) => {
+      u.budget = { ...u.budget, demoMin: null };
+    });
     return { ok: true };
   },
 

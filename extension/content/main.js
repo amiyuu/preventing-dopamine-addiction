@@ -6,10 +6,11 @@
   const C = globalThis.DOPA_CONFIG;
   const S = globalThis.DOPA_STORE;
   const K = C.storageKeys;
-  const { detector, overlay, ad, unlock } = DOPA;
+  const { detector, overlay, ad, unlock, budgetUi } = DOPA;
 
   let settings = await S.getSettings();
   let state = await S.getState();
+  let usage = await S.getUsage(); // 今日の自由視聴時間（usage.budget）を読むため。書き込みは service worker だけ
   detector.setDisabled(settings.disabledSiteIds);
 
   const scale = () => (settings.demoMode ? C.demoScale : 1);
@@ -19,7 +20,7 @@
     return st.date === S.todayStr() ? st : { ...S.emptyState(), resetAt: st.resetAt };
   }
 
-  const budget = () => S.budgetMin(settings);
+  const budget = () => S.budgetMin(settings, usage);
   const floor = () => S.degradeFloor(state.wasteVirtual, budget());
   const overBudget = () => state.wasteVirtual >= budget() * 60;
   const graceMs = () => (C.recoveryGraceSec * 1000) / scale();
@@ -202,12 +203,68 @@
     location.href = url;
   }
 
+  // ---- 自由視聴時間の設定（開いたとき・視聴中） ----
+  const site = C.siteGroups.find((g) => g.id === S.siteGroup(location.href));
+  const siteOff = () => !site || site.targetIds.every((id) => (settings.disabledSiteIds || []).includes(id));
+  let openChecked = false; // 「新しく開いたか」を service worker に確認したか
+  let checkingOpen = false; // その返事を待っている間（時間を数えない）
+
+  const saveBudget = (phase, min) => DOPA.send({ type: "setBudget", phase, min, usedSec: state.wasteVirtual });
+  budgetUi.init({
+    onSet: async (min) => {
+      const r = await saveBudget("open", min);
+      if (r?.ok) resumeVideos();
+      return !!r?.ok;
+    },
+    onChange: async (min) => !!(await saveBudget("watching", min))?.ok
+  });
+
+  async function checkOpen() {
+    openChecked = true;
+    checkingOpen = true;
+    const r = await DOPA.send({ type: "siteOpen" });
+    checkingOpen = false;
+    if (!r) openChecked = false; // 届かなかったら次の tick でもう一度
+    else if (r.ask) budgetUi.ask({ label: site.label, min: budget(), usedSec: state.wasteVirtual });
+  }
+
+  // 無効化されたときなど、時間を決める前に画面を片付ける（次に有効になったら聞き直す）
+  function closeBudgetUi() {
+    if (budgetUi.isAsking()) {
+      openChecked = false;
+      resumeVideos();
+    }
+    budgetUi.hide();
+  }
+
+  // 時間を決めている間は動画を止めておく（あとから自動再生が始まっても止める）
+  function holdVideos() {
+    for (const v of detector.videos()) {
+      if (v.paused) continue;
+      v.pause();
+      if (!pausedByAd.includes(v)) pausedByAd.push(v);
+    }
+  }
+
+  // 今日の時間が変わったらすぐ反映する。延ばして時間内に戻ったら、色と音も元に戻す
+  function applyUsage(next) {
+    const before = budget();
+    usage = next;
+    if (budget() === before || overBudget()) return;
+    state.degradeSec = 0;
+    state.nextAdAt = C.adAfterSec;
+    state.nextNudgeAt = C.levels[1].afterSec;
+    if (!ad.isBlocking()) ad.close();
+    if (document.visibilityState === "visible") persist(true);
+  }
+
   // ---- 解除の儀式 ----
   unlock.init({
     onStart: () => {
       // 深呼吸の間は動画を止め、劣化も外す（幕の文字がぼやけないように）
       detector.videos().forEach((v) => v.pause());
       ad.close();
+      budgetUi.hide();
       overlay.render({ degradeSec: 0, video: null, message: "" });
     },
     onDone: async () => {
@@ -271,6 +328,7 @@
     if (!DOPA.alive()) {
       clearInterval(timer);
       ad.close();
+      closeBudgetUi();
       overlay.clear();
       return;
     }
@@ -300,9 +358,18 @@
       ad.close();
       overlay.clear();
       unlock.hide();
+      closeBudgetUi();
       flush();
       return;
     }
+
+    // 新しく開いたタブなら、今日の時間を決めてもらう。決めるまでは動画を止め、時間も数えない
+    if (!openChecked && !siteOff()) checkOpen();
+    if (budgetUi.isAsking()) {
+      holdVideos();
+      return;
+    }
+    if (checkingOpen) return;
 
     // 深呼吸中は数えず、劣化もかけ直さない
     if (unlock.isBreathing()) return;
@@ -356,6 +423,8 @@
     // （画面を止める重い広告の間は出さない。通知・バナーなど軽い広告とは並べて出す）
     unlock.update({ show: !free && p.level >= 1 && !ad.isBlocking() });
 
+    budgetUi.update({ show: !siteOff() && !ad.isBlocking(), min: budget(), usedSec: state.wasteVirtual });
+
     if (unlocked()) {
       // 解除中は広告を出さない
     } else if (wasting && overBudget() && state.degradeSec >= state.nextAdAt) openAd();
@@ -395,6 +464,7 @@
       settings = { ...C.defaultSettings, ...changes[K.settings].newValue };
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
     }
+    if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
     if (changes[K.pack]) pack = changes[K.pack].newValue || null;
     const st = changes[K.state]?.newValue;
     if (st && st.resetAt !== state.resetAt) {

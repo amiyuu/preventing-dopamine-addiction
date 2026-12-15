@@ -44,7 +44,8 @@
     return patch;
   }
 
-  // 上限：きびしくするのは即時、ゆるめるのは翌日から（その場の気分で上限を上げて逃げられないように）
+  // 初期値：短くするのは即時、長くするのは翌日から。
+  // 今日の時間を延ばすのはサイト上の画面だけにして、延ばした記録が必ず残るようにする
   function budgetPatch(s, wantedMin) {
     const current = S.configuredBudgetMin(s);
     if (!Number.isFinite(wantedMin) || wantedMin === current) return { dailyBudgetMin: current, pendingBudget: s.pendingBudget && s.pendingBudget.from > S.todayStr() ? s.pendingBudget : null };
@@ -98,7 +99,7 @@
     const bp = budgetPatch(before, wanted);
     const next = await S.saveSettings({ ...patch, ...bp, onboarded: true });
     fillForm(next);
-    $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間 ${wanted}分 は明日から有効です。` : "保存しました。";
+    $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間の初期値 ${wanted}分 は明日から有効です。` : "保存しました。";
     // 目標や背景が変わったら、AI に広告文を作り直してもらう
     const changed = ["goal", "idealText", "pastEffort", "context"].some((k) => before[k] !== next[k]);
     if (next.aiProvider !== "none" && next.apiKey && (changed || !(await S.getPack()))) {
@@ -149,12 +150,33 @@
     nudgeDismissed: "通知を閉じた",
     nudgeIgnored: "通知をスルーした",
     stepDone: "小さな一歩を達成 ✅",
-    unlocked: "深呼吸して一時解除した 😮‍💨"
+    unlocked: "深呼吸して一時解除した 😮‍💨",
+    budgetSet: "開いたときに時間を決めた",
+    budgetChanged: "見始めてから時間を変えた"
   };
   const PERSONA_LABELS = { future: "理想の未来", past: "過去の自分", over: "見すぎた未来" };
 
+  const signed = (min) => (min === 0 ? "±0分" : `${min > 0 ? "＋" : "−"}${Math.abs(min)}分`);
+
+  // 時間の設定と変更の記録（日ごと）。デモ用倍速モードの記録は混ぜず、デモ中だけデモの記録を見せる
+  function renderBudgetLog(days, demo) {
+    const tally = (t) => (t.count ? `${t.count}回（延長${t.upCount}回 ＋${t.upMin}分 ／ 短縮${t.downCount}回 −${t.downMin}分）` : "0回");
+    const rows = days
+      .map((day) => ({ day, r: S.budgetSummary(day.budget, demo) }))
+      .filter(({ r }) => r.opens || r.setMins.length || r.watching.count);
+    $("#budget-log-note").textContent = demo ? "デモ用倍速モードの記録だけを表示しています（普段の記録とは分けて保存しています）。" : "";
+    $("#budget-log").innerHTML = rows.length
+      ? rows
+          .map(
+            ({ day, r }) => `<tr><td>${day.date}</td><td>${r.opens}回</td><td>${r.setMins.length ? r.setMins.map((m) => `${m}分`).join(" → ") : "—"}</td>
+              <td>${tally(r.watching)}</td><td>${tally(r.reopen)}</td><td>${signed(r.netMin)}</td><td>${fmtMin(day.wasteSec || 0)}</td></tr>`
+          )
+          .join("")
+      : '<tr><td colspan="7">まだ記録がありません。</td></tr>';
+  }
+
   async function renderDashboard() {
-    const [usage, history] = await Promise.all([S.getUsage(), S.getHistory()]);
+    const [usage, history, settings] = await Promise.all([S.getUsage(), S.getHistory(), S.getSettings()]);
 
     $("#s-invested").textContent = usage.invested;
     $("#s-study").textContent = fmtMin(usage.studySec);
@@ -187,6 +209,7 @@
 
     await renderSteps(usage);
     renderFormats(usage);
+    renderBudgetLog([usage, ...history.slice().reverse()], !!settings.demoMode);
 
     const events = usage.events.slice(-15).reverse();
     $("#events").innerHTML = events.length
@@ -196,6 +219,7 @@
             const time = `${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`;
             const d = ev.detail || {};
             const parts = [C.adFormats[d.format]?.label, PERSONA_LABELS[d.persona]].filter(Boolean);
+            if (Number.isFinite(d.from) && Number.isFinite(d.to)) parts.push(d.from === d.to ? `${d.to}分` : `${d.from}分 → ${d.to}分、${signed(d.to - d.from)}`);
             const detail = parts.length ? `（${parts.join(" × ")}）` : "";
             return `<li><time>${time}</time><span>${EVENT_LABELS[ev.type] || "その他"}${detail}</span></li>`;
           })
@@ -265,7 +289,7 @@
   );
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.pack])) renderDashboard();
+    if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.pack] || changes[K.settings])) renderDashboard();
     if (area === "local" && changes[K.pack]) renderPack();
   });
 
