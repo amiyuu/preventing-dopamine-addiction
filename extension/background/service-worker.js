@@ -14,7 +14,8 @@ const K = C.storageKeys;
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   const settings = await S.getSettings();
   await chrome.storage.local.set({ [K.settings]: settings });
-  if (reason === "install" && !settings.onboarded) chrome.runtime.openOptionsPage();
+  // 初めて入れたときは、設定画面ではなく5秒で終わる歓迎ページを開く
+  if (reason === "install" && !settings.onboarded) chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
 });
 
 // ===== 集計の書き込み（直列化して競合を防ぐ） =====

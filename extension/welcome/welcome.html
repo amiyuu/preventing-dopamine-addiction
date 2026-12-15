@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dopa Guard へようこそ</title>
+    <link rel="stylesheet" href="../options/options.css" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main class="welcome">
+      <!-- ===== ステップ1：目標を選ぶ ===== -->
+      <section id="step-pick" class="card">
+        <p class="eyebrow">Dopa Guard へようこそ</p>
+        <h1>いま一番やりたいことは？</h1>
+        <p class="muted">1つ選ぶだけで準備完了です。あとから設定画面で変えられます。</p>
+
+        <div id="goals" class="goals"></div>
+
+        <form id="other-form" class="other" hidden>
+          <input id="other-goal" maxlength="40" placeholder="例：卒論、ギター、TOEIC 800点" />
+          <button type="submit">これにする</button>
+        </form>
+
+        <p id="budget-note" class="muted small"></p>
+      </section>
+
+      <!-- ===== ステップ2：完了 ===== -->
+      <section id="step-done" class="card" hidden>
+        <p class="eyebrow">準備できました</p>
+        <h1 id="done-title">—</h1>
+        <ul class="done-list">
+          <li id="done-budget"></li>
+          <li>それを超えると、画面が少しずつ色あせて、音がこもっていきます。</li>
+          <li id="done-url"></li>
+        </ul>
+        <div class="row">
+          <button type="button" id="btn-close">閉じて始める</button>
+          <button type="button" id="btn-options" class="secondary">詳しい設定を開く</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/store.js"></script>
+    <script src="welcome.js"></script>
+  </body>
+</html>

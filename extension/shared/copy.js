@@ -6,6 +6,7 @@ const DOPA_COPY = (() => {
 
   function fallbackPack(s) {
     const goal = s.goal || "やりたいこと";
+    const preset = C.goalPresets.find((p) => p.id === s.goalId);
     const past = s.pastEffort || "受験期に毎日机に向かっていた";
     return {
       source: "template",
@@ -36,7 +37,8 @@ const DOPA_COPY = (() => {
         { text: `「${goal}」を5分だけやる`, minutes: 5 },
         { text: "今日やることを1行メモする", minutes: 1 }
       ],
-      units: C.counterfactualUnits
+      // 選んだ目標に専用の単位があればそれを、なければ共通の単位を使う
+      units: preset?.units?.length ? preset.units : C.counterfactualUnits
     };
   }
 
