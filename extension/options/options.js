@@ -293,8 +293,89 @@
     if (area === "local" && changes[K.pack]) renderPack();
   });
 
+  // ---- 効果検証用の書き出し（CSV / JSON） ----
+  // 名前の代わりに使う参加者 ID。端末ごとに1回だけ作って、設定に保存しておく
+  async function getParticipantId() {
+    const s = await S.getSettings();
+    if (s.participantId) return s.participantId;
+    const id = `p${Math.random().toString(36).slice(2, 10)}`;
+    await S.saveSettings({ participantId: id });
+    return id;
+  }
+
+  // 1日分の集計から、書き出してよい項目だけを取り出す（目標・タイトル・AI の文章は入れない）
+  const pickDay = (u) => ({
+    date: u.date,
+    wasteSec: u.wasteSec || 0,
+    studySec: u.studySec || 0,
+    invested: u.invested || 0,
+    adShown: u.adShown || 0,
+    adDismissed: u.adDismissed || 0,
+    unlocks: u.unlocks || 0,
+    stepsDone: (u.stepsDone || []).length,
+    bySite: u.bySite || {},
+    hourly: u.hourly || Array(24).fill(0),
+    formats: u.formats || {}
+  });
+
+  async function buildExport() {
+    const [settings, usage, history] = await Promise.all([S.getSettings(), S.getUsage(), S.getHistory()]);
+    return {
+      participantId: await getParticipantId(),
+      exportedAt: new Date().toISOString(),
+      codeVersion: C.codeVersion,
+      settings: { dailyBudgetMin: S.configuredBudgetMin(settings), demoMode: !!settings.demoMode, enabled: settings.enabled !== false },
+      days: [...history, usage].map(pickDay),
+      todayEvents: usage.events // { at, type, detail:{ format, persona } } だけなので個人情報は入らない
+    };
+  }
+
+  // 1日 = 1行の CSV にする（Excel / Google スプレッドシートでそのまま開ける形）
+  function toCsv(data) {
+    const sites = [...new Set(data.days.flatMap((d) => Object.keys(d.bySite)))];
+    const hours = Array.from({ length: 24 }, (_, h) => h);
+    const min = (sec) => Math.round(((sec || 0) / 60) * 10) / 10; // 秒 → 分（小数1桁）
+    const header = ["participantId", "date", "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone", ...sites.map((k) => `site_${k}_min`), ...hours.map((h) => `h${h}_min`)];
+    const rows = data.days.map((d) => [
+      data.participantId, d.date, min(d.wasteSec), min(d.studySec), d.invested, d.adShown, d.adDismissed, d.unlocks, d.stepsDone,
+      ...sites.map((k) => min(d.bySite[k])),
+      ...hours.map((h) => min(d.hourly[h]))
+    ]);
+    // カンマ・改行・" を含む値は "…" で囲み、中の " は "" に変える（CSV のルール）
+    const cell = (v) => {
+      const s = String(v ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+  }
+
+  // サーバーを通さず、ページの中で作った文字列をそのままファイルとして保存させる
+  function download(filename, text, type) {
+    const blob = new Blob([text], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); // 使い終わった URL を片付ける
+  }
+
+  const exportName = (id, ext) => `dopa-guard_${id}_${S.todayStr()}.${ext}`;
+
+  $("#btn-export-json").addEventListener("click", async () => {
+    const data = await buildExport();
+    download(exportName(data.participantId, "json"), JSON.stringify(data, null, 2), "application/json");
+  });
+
+  $("#btn-export-csv").addEventListener("click", async () => {
+    const data = await buildExport();
+    // 先頭の \uFEFF（BOM）は、Excel で開いたときに日本語や記号が文字化けしないための目印
+    download(exportName(data.participantId, "csv"), "\uFEFF" + toCsv(data), "text/csv");
+  });
+
   // ---- 初期表示 ----
   const settings = await S.getSettings();
+  $("#participant-id").textContent = `参加者ID：${await getParticipantId()}`;
   fillForm(settings);
   renderGallery();
   renderPack();

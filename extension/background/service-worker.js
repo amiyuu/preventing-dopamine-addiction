@@ -43,8 +43,9 @@ async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget });
+  // 効果検証の書き出し用に、解除の回数も履歴に残す（⑦は2か所とも同じ）
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, unlocks });
   await chrome.storage.local.set({ [K.history]: history.slice(-30) });
 }
 
