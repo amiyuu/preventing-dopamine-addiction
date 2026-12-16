@@ -26,6 +26,7 @@ const DOPA_STORE = (() => {
     //     open … タブでサイトを新しく開いた ／ set … 開いたときに時間を決めた ／ change … 見始めてから変えた
     budget: { min: null, demoMin: null, log: [] },
     stepsDone: [], // 今日達成した「小さな一歩」の文言
+    sessions: [], // 視聴1回ずつの記録 { start, end, site, maxLevel, endLevel, overBudget, adShown, how, demo }
     events: [], // { at, type, detail }
     lastCoaching: null // { at, text, source }
   });

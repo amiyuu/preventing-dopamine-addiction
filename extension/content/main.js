@@ -164,8 +164,10 @@
         resumeVideos();
       }
     });
-    if (info) DOPA.send({ type: "event", event: "adShown", detail: detailOf(info) });
-    else resumeVideos();
+    if (info) {
+      DOPA.send({ type: "event", event: "adShown", detail: detailOf(info) });
+      if (session) session.adShown = true;
+    } else resumeVideos();
   }
 
   // 軽い広告（劣化の途中）：通知・バナー・チャット。動画は止めない
@@ -179,10 +181,14 @@
       onDismiss: (i) => DOPA.send({ type: "event", event: "nudgeDismissed", detail: detailOf(i) }),
       onIgnore: (i) => DOPA.send({ type: "event", event: "nudgeIgnored", detail: detailOf(i) })
     });
-    if (info) DOPA.send({ type: "event", event: "nudgeShown", detail: detailOf(info) });
+    if (info) {
+      DOPA.send({ type: "event", event: "nudgeShown", detail: detailOf(info) });
+      if (session) session.adShown = true;
+    }
   }
 
   async function goToStudy(info) {
+    endSession("invested"); // 偽広告から学習先へ飛んだ
     pausedByAd = [];
     detector.videos().forEach((v) => v.pause());
     state.nextAdAt = state.degradeSec + C.adRepeatSec;
@@ -310,6 +316,33 @@
     wastingRecently = false;
   }
 
+  // ---- 視聴の記録（効果検証：どの劣化段階で動画をやめたか） ----
+  // 1回の視聴 = 暇つぶし動画を見始めてから、離れるまで。終わったら service worker に送って保存する
+  let session = null;
+  function trackSession(wasting, level, now) {
+    if (wasting) {
+      if (!session) session = { start: now, site: detector.target()?.id ?? null, maxLevel: level, adShown: false, overBudget: false };
+      session.last = now; // 最後に暇つぶしを見ていた時刻（＝やめた時刻の候補）
+      session.endLevel = level; // やめた瞬間の段階は、最後に見ていたときの段階
+      session.maxLevel = Math.max(session.maxLevel, level);
+      if (overBudget()) session.overBudget = true;
+      return;
+    }
+    // 次の動画を選んでいる間など、少し止まっただけなら同じ視聴として続ける。
+    // 重い広告で止めている間は、本人が選ぶのを待っているので数えない
+    if (session && !ad.isBlocking() && now - session.last > C.sessionGapSec * 1000) endSession("stopped");
+  }
+  // how：stopped（見るのをやめた）／ leftTab（別のタブ・アプリへ移った、タブを閉じた）／ invested（偽広告から学習先へ飛んだ）
+  function endSession(how) {
+    if (!session) return;
+    const s = session;
+    session = null;
+    DOPA.send({
+      type: "session",
+      session: { start: s.start, end: s.last, site: s.site, maxLevel: s.maxLevel, endLevel: s.endLevel, overBudget: s.overBudget, adShown: s.adShown, how, demo: !!settings.demoMode }
+    });
+  }
+
   // ---- メインループ ----
   let lastTick = Date.now();
   let wasWasting = false;
@@ -423,6 +456,9 @@
     // （画面を止める重い広告の間は出さない。通知・バナーなど軽い広告とは並べて出す）
     unlock.update({ show: !free && p.level >= 1 && !ad.isBlocking() });
 
+    // 見えている劣化の段階（0：普通 〜 3：限界）で、今の視聴を記録する
+    trackSession(wasting, p.level, now);
+
     budgetUi.update({ show: !siteOff() && !ad.isBlocking(), min: budget(), usedSec: state.wasteVirtual });
 
     if (unlocked()) {
@@ -477,6 +513,7 @@
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "hidden") {
       if (wasWasting) DOPA.send({ type: "event", event: "leftTab" });
+      endSession("leftTab"); // 別のタブ・アプリへ移った（タブを閉じたときもここを通る）
       persist(true);
       flush(true);
     } else {

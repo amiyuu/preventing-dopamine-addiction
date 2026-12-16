@@ -4,7 +4,8 @@
   "version": "0.6.0",
   "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。ショート動画・SNS の無意識視聴を減らす拡張機能。",
   "permissions": [
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "https://www.youtube.com/*",

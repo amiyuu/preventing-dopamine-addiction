@@ -118,6 +118,12 @@ const DOPA_CONFIG = {
     { unit: "腕立て伏せ", counter: "回", perMinute: 15 }
   ],
 
+  // 効果検証のために残すデータの量（unlimitedStorage で 10MB の上限をなくしてある）
+  historyKeepDays: 365, // 1日ごとの集計を何日分残すか
+  eventsPerDay: 300, // 1日に残すイベント（広告が出た・閉じた など）の数
+  sessionsPerDay: 300, // 1日に残す視聴の記録の数
+  sessionGapSec: 15, // 暇つぶし動画から何秒離れたら「1回の視聴が終わった」とみなすか
+
   // 5秒オンボーディングで選ぶ目標。選ぶと学習先・学習キーワード・反実仮想の単位がまとめて決まる
   //   ask がある目標は、押すと一言だけ入力してもらい、その言葉を searchTemplate の {q} に入れた Google 検索を飛ぶ先にする
   goalPresets: [
