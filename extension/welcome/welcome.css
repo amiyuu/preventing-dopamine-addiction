@@ -1,4 +1,7 @@
 /* 歓迎ページ専用。色・ボタン・入力欄は options.css を使い回す */
+/* display を指定したクラスは hidden 属性より強いので、hidden を優先させる */
+[hidden] { display: none !important; }
+
 .welcome { max-width: 640px; padding-top: 56px; }
 .welcome h1 { margin: 0 0 8px; font-size: 26px; }
 .welcome .small { font-size: 12px; margin-top: 16px; }
