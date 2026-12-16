@@ -3,7 +3,9 @@
   const C = globalThis.DOPA_CONFIG;
   const S = globalThis.DOPA_STORE;
   const K = C.storageKeys;
+  const G = globalThis.DOPA_GOALS;
   const $ = (sel) => document.querySelector(sel);
+  let picker = null; // 目標カード（初期表示で作る）
 
   // ---- タブ切替 ----
   function showTab(name) {
@@ -12,8 +14,34 @@
   }
   document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
+  // ---- 目標カード（押したらすぐ保存） ----
+  function showGoalStatus(s, prefix = "") {
+    const where = s.studyUrl ? G.describe(s.studyUrl) : "";
+    $("#goal-status").textContent = `${prefix}${where ? `広告の「行く」を押すと、${where} が開きます。` : ""}`;
+  }
+
+  async function onGoalPick(patch) {
+    const next = await S.saveSettings({ ...patch, onboarded: true });
+    // 詳しい設定の欄のうち、カードで決まる3つだけを新しい値にする（書きかけの他の欄は消さない）
+    for (const k of ["goal", "studyUrl", "studyKeywords"]) form.elements[k].value = next[k] ?? "";
+    showGoalStatus(next, `「${next.goal}」に変えました。`);
+    renderPack();
+  }
+
+  // ---- 外に出したスイッチ（押したらすぐ保存） ----
+  const flashToggle = (text) => {
+    $("#toggle-saved").textContent = text;
+    setTimeout(() => ($("#toggle-saved").textContent = ""), 2000);
+  };
+
   // ---- 設定フォーム ----
   const form = $("#form");
+  for (const name of ["demoMode", "enabled"]) {
+    form.elements[name].addEventListener("change", async (e) => {
+      await S.saveSettings({ [name]: e.target.checked });
+      flashToggle("保存しました。");
+    });
+  }
   const TEXT_FIELDS = ["goal", "studyKeywords", "studyUrl", "idealText", "pastEffort", "context", "aiProvider", "apiKey", "model"];
 
   function fillForm(s) {
@@ -101,6 +129,9 @@
     if (patch.goal !== before.goal) patch.goalId = C.goalPresets.find((p) => p.label === patch.goal)?.id ?? null;
     const next = await S.saveSettings({ ...patch, ...bp, onboarded: true });
     fillForm(next);
+    // 目標を手で書き換えたときは、カードの印も合わせる
+    picker.select(next.goalId);
+    showGoalStatus(next);
     $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間の初期値 ${wanted}分 は明日から有効です。` : "保存しました。";
     // 目標や背景が変わったら、AI に広告文を作り直してもらう
     const changed = ["goal", "idealText", "pastEffort", "context"].some((k) => before[k] !== next[k]);
@@ -377,6 +408,13 @@
 
   // ---- 初期表示 ----
   const settings = await S.getSettings();
+  // まだ目標を選んでいない人は、5秒で終わる歓迎ページへ（戻るボタンでこの画面に戻らないようにする）
+  if (!settings.onboarded) {
+    location.replace(chrome.runtime.getURL("welcome/welcome.html"));
+    return;
+  }
+  picker = G.mount($("#goal-picker"), { selectedId: settings.goalId, onPick: onGoalPick });
+  showGoalStatus(settings);
   $("#participant-id").textContent = `参加者ID：${await getParticipantId()}`;
   fillForm(settings);
   renderGallery();

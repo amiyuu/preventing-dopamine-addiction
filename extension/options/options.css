@@ -141,3 +141,9 @@ code { background: #f7f3ec; padding: 1px 5px; border-radius: 4px; font-size: 12p
 
 .other { display: flex; gap: 8px; margin-top: 12px; }
 .other input { flex: 1; }
+
+/* ===== 設定タブ ===== */
+#goal-status { margin-top: 12px; }
+.toggles { display: flex; flex-direction: column; gap: 12px; }
+#form > details > summary { font-weight: 700; cursor: pointer; }
+#form > details[open] { display: flex; flex-direction: column; gap: 16px; }
