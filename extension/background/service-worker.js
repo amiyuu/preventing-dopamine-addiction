@@ -45,8 +45,8 @@ async function archive(raw) {
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events });
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions });
   // 古い日から消す。何日分残すかは config.js で決める
   await chrome.storage.local.set({ [K.history]: history.slice(-C.historyKeepDays) });
 }
@@ -394,6 +394,30 @@ const handlers = {
       pushEvent(u, type, detail);
     });
     if (type === "invested") coach("invested", { force: true });
+    return { ok: true };
+  },
+
+  // 視聴1回ずつの記録（content/main.js の endSession から届く）。受け取った値はそのまま信用せず、形を確かめてから保存する
+  async session(msg) {
+    const s = msg.session && typeof msg.session === "object" ? msg.session : {};
+    const level = (v) => (Number.isInteger(v) && v >= 0 && v < C.levels.length ? v : null);
+    const rec = {
+      start: Number(s.start) || 0,
+      end: Number(s.end) || 0,
+      site: C.targets.some((t) => t.id === s.site) ? s.site : null,
+      maxLevel: level(s.maxLevel),
+      endLevel: level(s.endLevel),
+      overBudget: !!s.overBudget,
+      adShown: !!s.adShown,
+      how: ["stopped", "leftTab", "invested"].includes(s.how) ? s.how : "stopped",
+      demo: !!s.demo
+    };
+    if (!rec.start || rec.end < rec.start) return { ok: false };
+    await mutateUsage((u) => {
+      u.sessions ||= [];
+      u.sessions.push(rec);
+      if (u.sessions.length > C.sessionsPerDay) u.sessions = u.sessions.slice(-C.sessionsPerDay);
+    });
     return { ok: true };
   },
 

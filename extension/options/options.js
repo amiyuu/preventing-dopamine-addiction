@@ -369,7 +369,9 @@
     formats: u.formats || {},
     budget: pickBudget(u.budget),
     // その日のイベント。detail には広告の形と語り手（future / past / over）しか入らない
-    events: (u.events || []).map(({ at, type, detail }) => ({ at, type, detail }))
+    events: (u.events || []).map(({ at, type, detail }) => ({ at, type, detail })),
+    // 視聴1回ずつの記録。デモ用倍速モードの分は効果検証に使わないので外す
+    sessions: (u.sessions || []).filter((s) => !s.demo)
   });
 
   async function buildExport() {

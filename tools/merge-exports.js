@@ -44,11 +44,25 @@ const formats = union((r) => r.formats);
 const hours = Array.from({ length: 24 }, (_, h) => h);
 const BUDGET_COLS = ["firstMin", "finalMin", "opens", "upCount", "upMin", "downCount", "downMin", "netMin"];
 const min = (sec) => Math.round(((sec || 0) / 60) * 10) / 10; // 秒 → 分（小数1桁）
+// 視聴1回ずつの記録を、1日の数にまとめる（細かい分析は JSON の sessions を直接見る）
+const LEVELS = [0, 1, 2, 3];
+const HOWS = ["stopped", "leftTab", "invested"];
+const sessionCols = (d) => {
+  const ss = d.sessions || [];
+  const count = (f) => ss.filter(f).length;
+  return [
+    ss.length,
+    ...LEVELS.map((lv) => count((s) => s.endLevel === lv)), // どの段階でやめたか
+    ...HOWS.map((h) => count((s) => s.how === h)), // どうやめたか
+    count((s) => s.adShown) // 広告が出た視聴の数
+  ];
+};
 
 const header = [
   "participantId", "codeVersion", "date", "partialDay",
   "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone",
   ...BUDGET_COLS.map((k) => `budget_${k}`),
+  "sessions", ...LEVELS.map((lv) => `end_lv${lv}`), ...HOWS.map((h) => `how_${h}`), "sessions_adShown",
   ...sites.map((k) => `site_${k}_min`),
   ...formats.flatMap((k) => [`ad_${k}_shown`, `ad_${k}_go`]),
   ...hours.map((h) => `h${h}_min`)
@@ -57,6 +71,7 @@ const lines = rows.map((d) => [
   d.participantId, d.codeVersion, d.date, d.partialDay,
   min(d.wasteSec), min(d.studySec), d.invested, d.adShown, d.adDismissed, d.unlocks, d.stepsDone,
   ...BUDGET_COLS.map((k) => d.budget?.[k]), // 分・回数のまま（min() に通さない）。決めていない日は空欄
+  ...sessionCols(d),
   ...sites.map((k) => min(d.bySite?.[k])),
   ...formats.flatMap((k) => [d.formats?.[k]?.shown ?? 0, d.formats?.[k]?.go ?? 0]),
   ...hours.map((h) => min(d.hourly?.[h]))
