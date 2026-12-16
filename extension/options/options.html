@@ -39,11 +39,8 @@
         </div>
 
         <div class="card">
-          <div class="row-between">
-            <h3>今日の小さな一歩</h3>
-            <small id="steps-source"></small>
-          </div>
-          <p class="muted">広告から飛んだ先でやること。終わったらチェック（未来予想図が明るくなり、AI コーチにも伝わります）。</p>
+          <h3>今日の小さな一歩</h3>
+          <p class="muted">広告から飛んだ先でやること。終わったらチェック（未来予想図が明るくなります）。</p>
           <ul id="steps" class="steps"></ul>
         </div>
 
@@ -73,14 +70,6 @@
           <p id="worst-hour" class="muted"></p>
           <div id="hourly" class="hourly" aria-label="時間帯ごとの暇つぶし視聴"></div>
           <div class="hourly-axis"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div>
-        </div>
-
-        <div class="card">
-          <div class="row-between">
-            <h3>AI コーチより</h3>
-            <button type="button" id="btn-coach" class="secondary">今日をふりかえる</button>
-          </div>
-          <p id="coaching" class="coaching">まだメッセージはありません。</p>
         </div>
 
         <div class="card">
@@ -171,11 +160,6 @@
               過去に頑張っていた自分
               <input name="pastEffort" placeholder="例：受験期に毎日机に向かっていた" />
             </label>
-            <label>
-              普段の AI に要約させた「今の目標・過去の頑張り」
-              <textarea name="context" rows="4" placeholder="ChatGPT / Gemini に「私の目標と過去の頑張りを200字で要約して」と頼んだ結果を貼り付け"></textarea>
-              <small>貼り付けた文章は AI 連携をオンにしたときだけ、選んだ AI に送られます。</small>
-            </label>
           </details>
 
           <!-- 発表用。友人に試してもらう間に触られないよう、詳しい設定の中にしまう -->
@@ -186,45 +170,6 @@
               デモ用倍速モード（劣化・回復が速くなります）
             </label>
             <small>試してもらっている間はオフのままにしてください。オンの間は、記録の一部が正しく取れません。</small>
-          </details>
-
-          <details>
-            <summary>AI 連携（任意）</summary>
-            <p class="muted">
-              AI を「未来のあなた専属のコーチ」にします。あなたが入力した目標・過去の頑張りと今日の行動をもとに、広告の文言・反実仮想・次の一歩を<strong>あなた向けに</strong>作ります。
-              Shorts と、端末内で判定しきれなかった YouTube 動画は、<strong>動画タイトル</strong>も判定のために送られます。オフのときは端末内の判定だけで動き、外部には何も送りません。
-            </p>
-            <label>
-              プロバイダ
-              <select name="aiProvider">
-                <option value="none">使わない（端末内で判定）</option>
-                <option value="gemini">Google Gemini</option>
-                <option value="openai">OpenAI</option>
-              </select>
-            </label>
-            <label>
-              API キー
-              <input name="apiKey" type="password" autocomplete="off" placeholder="この端末の chrome.storage にだけ保存されます" />
-            </label>
-            <label>
-              モデル（空欄で既定）
-              <input name="model" placeholder="gemini-2.5-flash / gpt-4o-mini" />
-            </label>
-            <div class="row">
-              <button type="button" id="btn-test" class="secondary">接続テスト</button>
-              <button type="button" id="btn-pack" class="secondary">AI で広告文と小さな一歩を作る</button>
-            </div>
-            <p id="ai-status" class="muted"></p>
-            <label class="check">
-              <input type="checkbox" name="shareActivity" />
-              今日の利用状況（視聴時間・広告への反応・達成した一歩）もコーチに共有する
-            </label>
-            <details class="inner" id="context-details">
-              <summary>AI に共有される内容を見る</summary>
-              <pre id="context-preview" class="context-preview">読み込み中…</pre>
-              <small>コーチング・広告文の生成のたびに、これがそのまま送られます。判定時は別途、直近の動画タイトルだけが送られます。</small>
-            </details>
-            <div id="pack-preview" class="pack-preview"></div>
           </details>
 
           <div class="row">

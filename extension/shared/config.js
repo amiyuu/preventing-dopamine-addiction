@@ -7,7 +7,7 @@ const DOPA_CONFIG = {
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
   codeVersion: "1.0.0-test1",
   // 監視対象。kind によって判定の初期値が変わる
-  //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
+  //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルをキーワードでまとめて判定する
   //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
   //   feed  : タイトル判定はせず、常に「暇つぶし」扱い（TikTok・X・Instagram）。
   //           動画がなくても、スクロールなどの操作がある間は見ているとみなす（feedIdleSec）
@@ -95,7 +95,7 @@ const DOPA_CONFIG = {
   // スワイプ（Shorts の切替）が速いほど劣化が速くなる
   swipe: { windowSec: 60, boostPerSwipe: 0.1, maxBoost: 2 },
 
-  // Shorts で AI が使えないときのローカル判定用キーワード（小文字で比較）。通常動画は classifier.js
+  // Shorts の判定用キーワード（小文字で比較）。通常動画は classifier.js
   keywords: {
     study: [
       "講義", "解説", "勉強", "授業", "入門", "講座", "対策", "問題", "演習", "論文", "研究",
@@ -110,7 +110,7 @@ const DOPA_CONFIG = {
     ]
   },
 
-  // 反実仮想（「今、◯◯分の時間が消えました」）の単位。AI 判定時は目標に合わせて差し替わる
+  // 反実仮想（「今、◯◯分の時間が消えました」）の単位。選んだ目標に専用の単位があればそちらを使う（goalPresets の units）
   counterfactualUnits: [
     { unit: "英単語", counter: "個", perMinute: 3 },
     { unit: "問題集の問題", counter: "問", perMinute: 0.5 },
@@ -174,11 +174,6 @@ const DOPA_CONFIG = {
     }
   ],
 
-  ai: {
-    defaultModels: { gemini: "gemini-2.5-flash", openai: "gpt-4o-mini" },
-    timeoutMs: 15000
-  },
-
   defaultSettings: {
     enabled: true,
     onboarded: false,
@@ -188,11 +183,6 @@ const DOPA_CONFIG = {
     studyUrl: "",
     idealText: "",
     pastEffort: "",
-    context: "",
-    aiProvider: "none", // none | gemini | openai
-    apiKey: "",
-    model: "",
-    shareActivity: true, // AI 連携時、今日の利用状況（集計）もコンテキストとして共有する
     studyKeywords: "", // 学習とみなすキーワード（動画タイトルと照合・カンマ区切り）
     dailyBudgetMin: 30, // 1日の自由視聴時間の初期値（分）。その日の値はサイトを開いたとき・視聴中に変えられる（usage.budget）
     pendingBudget: null, // 初期値を長くする変更は翌日から有効 { min, from: "YYYY-MM-DD" }
@@ -204,8 +194,7 @@ const DOPA_CONFIG = {
     settings: "dopa:settings",
     usage: "dopa:usage", // 今日の集計（service worker だけが書き込む）
     history: "dopa:history", // 過去の日ごとの集計
-    state: "dopa:state", // 劣化ポイントなど（content script が書き込む）
-    pack: "dopa:pack" // 広告文・小さな一歩などの文言パック（service worker が AI で生成）
+    state: "dopa:state" // 劣化ポイントなど（content script が書き込む）
   }
 };
 

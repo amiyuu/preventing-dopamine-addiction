@@ -51,7 +51,6 @@
   let watchJudgeKey = "";
   let watchSince = Date.now(); // 今の通常動画を開いた時刻
   let judging = false;
-  let unit = null; // AI が返した反実仮想の単位
 
   function effectiveLabel(kind) {
     if (kind === "shorts") return shortsJudge?.label || "waste";
@@ -77,7 +76,6 @@
     if (!r || new URL(location.href).searchParams.get("v") !== meta.videoId) return;
     watchJudgeKey = key;
     watchJudge = r;
-    if (r.unit) unit = r.unit;
     console.debug(`[Dopa Guard] 判定(${r.source}):`, r.label, r.reason, meta.title);
   }
 
@@ -93,20 +91,17 @@
     judging = false;
     if (!r) return;
     lastJudgeKey = key;
-    if (r.unit) unit = r.unit;
     shortsJudge = r;
     console.debug(`[Dopa Guard] 判定(${r.source}):`, r.label, r.reason, titles);
   }
 
-  // ---- 文言（AI の文言パック or テンプレート） ----
-  let pack = await S.getPack();
-  const copy = () => globalThis.DOPA_COPY.build(settings, pack);
+  // ---- 文言（目標から作るテンプレート） ----
+  const copy = () => globalThis.DOPA_COPY.build(settings);
 
   // ---- 反実仮想メッセージ ----
   let unitIdx = 0;
   let unitRotatedAt = 0;
   function currentUnit() {
-    if (unit) return unit; // 直近の AI 判定が返した単位を最優先
     const units = copy().units;
     if (Date.now() - unitRotatedAt > 15000) {
       unitIdx = (unitIdx + 1) % units.length;
@@ -503,7 +498,6 @@
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
     }
     if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
-    if (changes[K.pack]) pack = changes[K.pack].newValue || null;
     const st = changes[K.state]?.newValue;
     if (st && st.resetAt !== state.resetAt) {
       state = { ...st };

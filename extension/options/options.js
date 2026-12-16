@@ -25,7 +25,6 @@
     // 詳しい設定の欄のうち、カードで決まる3つだけを新しい値にする（書きかけの他の欄は消さない）
     for (const k of ["goal", "studyUrl", "studyKeywords"]) form.elements[k].value = next[k] ?? "";
     showGoalStatus(next, `「${next.goal}」に変えました。`);
-    renderPack();
   }
 
   // ---- 外に出したスイッチ（押したらすぐ保存） ----
@@ -42,13 +41,12 @@
       flashToggle("保存しました。");
     });
   }
-  const TEXT_FIELDS = ["goal", "studyKeywords", "studyUrl", "idealText", "pastEffort", "context", "aiProvider", "apiKey", "model"];
+  const TEXT_FIELDS = ["goal", "studyKeywords", "studyUrl", "idealText", "pastEffort"];
 
   function fillForm(s) {
     for (const k of TEXT_FIELDS) form.elements[k].value = s[k] ?? "";
     form.elements.demoMode.checked = !!s.demoMode;
     form.elements.enabled.checked = s.enabled !== false;
-    form.elements.shareActivity.checked = s.shareActivity !== false;
     const sel = form.elements.dailyBudgetMin;
     const current = S.configuredBudgetMin(s);
     sel.innerHTML = C.budgetOptions.map((m) => `<option value="${m}">${m === 0 ? "0分（最初から介入する）" : `${m}分`}</option>`).join("");
@@ -68,7 +66,6 @@
     for (const k of TEXT_FIELDS) patch[k] = form.elements[k].value.trim();
     patch.demoMode = form.elements.demoMode.checked;
     patch.enabled = form.elements.enabled.checked;
-    patch.shareActivity = form.elements.shareActivity.checked;
     return patch;
   }
 
@@ -84,36 +81,6 @@
   function validUrl(url) {
     return /^https?:\/\//i.test(url) || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? !/^(javascript|data|file):/i.test(url) : false;
   }
-
-  // AI の文言パック（またはテンプレート）の中身を見せる
-  async function renderPack() {
-    const [settings, pack] = await Promise.all([S.getSettings(), S.getPack()]);
-    const c = globalThis.DOPA_COPY.build(settings, pack);
-    const el = $("#pack-preview");
-    el.innerHTML = "";
-    const section = (title, items) => {
-      const h = document.createElement("h4");
-      h.textContent = title;
-      const ul = document.createElement("ul");
-      items.forEach((t) => {
-        const li = document.createElement("li");
-        li.textContent = t;
-        ul.appendChild(li);
-      });
-      el.append(h, ul);
-    };
-    const when = c.source === "ai" && pack?.at ? `（AI 生成：${new Date(pack.at).toLocaleString()}）` : "（テンプレート）";
-    section(`広告の語り手 ${when}`, ["future", "past", "over"].map((k) => `${c.personas[k].title} — ${c.personas[k].body}`));
-    section("通知・チャットの一言", c.nudges);
-    section("「見続ける」ボタンの文言", c.dismissLabels);
-    section("反実仮想の単位", c.units.map((u) => `${u.unit}（1分で${u.perMinute}${u.counter}）`));
-  }
-
-  async function renderContext() {
-    const r = await chrome.runtime.sendMessage({ type: "previewContext" });
-    $("#context-preview").textContent = r?.text || "取得できませんでした";
-  }
-  $("#context-details").addEventListener("toggle", (e) => e.target.open && renderContext());
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -133,43 +100,8 @@
     picker.select(next.goalId);
     showGoalStatus(next);
     $("#saved").textContent = bp.pendingBudget && wanted > S.configuredBudgetMin(before) ? `保存しました。自由視聴時間の初期値 ${wanted}分 は明日から有効です。` : "保存しました。";
-    // 目標や背景が変わったら、AI に広告文を作り直してもらう
-    const changed = ["goal", "idealText", "pastEffort", "context"].some((k) => before[k] !== next[k]);
-    if (next.aiProvider !== "none" && next.apiKey && (changed || !(await S.getPack()))) {
-      $("#saved").textContent = "保存しました。AI があなた向けの広告文を作っています…";
-      const r = await chrome.runtime.sendMessage({ type: "generatePack" });
-      $("#saved").textContent = r?.pack ? "保存しました。広告文を更新しました。" : `保存しました（広告文の生成に失敗：${r?.error || "不明"}）`;
-      renderPack();
-    }
     setTimeout(() => ($("#saved").textContent = ""), 4000);
   });
-
-  async function withBusy(btn, fn) {
-    btn.disabled = true;
-    try {
-      await fn();
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  $("#btn-test").addEventListener("click", (e) =>
-    withBusy(e.currentTarget, async () => {
-      await S.saveSettings(readForm());
-      const r = await chrome.runtime.sendMessage({ type: "testAI" });
-      $("#ai-status").textContent = r?.ok ? "接続できました。" : `接続できませんでした：${r?.error || "不明なエラー"}`;
-    })
-  );
-
-  $("#btn-pack").addEventListener("click", (e) =>
-    withBusy(e.currentTarget, async () => {
-      await S.saveSettings(readForm());
-      $("#ai-status").textContent = "あなた向けの広告文を作っています…";
-      const r = await chrome.runtime.sendMessage({ type: "generatePack" });
-      $("#ai-status").textContent = r?.pack ? "作成しました。次の広告から使われます。" : `作成できませんでした：${r?.error || "不明なエラー"}`;
-      renderPack();
-    })
-  );
 
   // ---- ダッシュボード ----
   const fmtMin = (sec) => `${Math.round(sec / 60)}分`;
@@ -238,8 +170,6 @@
     const worst = total.indexOf(Math.max(...total));
     $("#worst-hour").textContent = total[worst] > 0 ? `${worst}時台にいちばん暇つぶしが増えます（${history.length + 1}日分）。この時間の前に、やることを1つ決めておきましょう。` : "まだデータがありません。";
 
-    $("#coaching").textContent = usage.lastCoaching?.text || "まだメッセージはありません。偽広告から学習へ移ったり、「今日をふりかえる」を押すと届きます。";
-
     await renderSteps(usage);
     renderFormats(usage);
     renderBudgetLog([usage, ...history.slice(-30).reverse()], !!settings.demoMode); // 画面には直近30日分だけ出す
@@ -261,9 +191,7 @@
   }
 
   async function renderSteps(usage) {
-    const [settings, pack] = await Promise.all([S.getSettings(), S.getPack()]);
-    const c = globalThis.DOPA_COPY.build(settings, pack);
-    $("#steps-source").textContent = c.source === "ai" ? "AI コーチが提案" : "テンプレート";
+    const c = globalThis.DOPA_COPY.build(await S.getSettings());
     const ul = $("#steps");
     ul.innerHTML = "";
     for (const step of c.nextSteps) {
@@ -313,17 +241,8 @@
       .join("");
   }
 
-  $("#btn-coach").addEventListener("click", (e) =>
-    withBusy(e.currentTarget, async () => {
-      $("#coaching").textContent = "考え中…";
-      await chrome.runtime.sendMessage({ type: "coach" });
-      await renderDashboard();
-    })
-  );
-
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.pack] || changes[K.settings])) renderDashboard();
-    if (area === "local" && changes[K.pack]) renderPack();
+    if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.settings])) renderDashboard();
   });
 
   // ---- 効果検証用の書き出し（CSV / JSON） ----
@@ -336,7 +255,7 @@
     return id;
   }
 
-  // 1日分の集計から、書き出してよい項目だけを取り出す（目標・タイトル・AI の文章は入れない）
+  // 1日分の集計から、書き出してよい項目だけを取り出す（目標の文章・タイトルは入れない）
   // その日の自由視聴時間の記録（mihira さんの budget.js が残す usage.budget を読むだけ）
   //   デモ用倍速モードで決めた時間は効果検証に使わないので外す
   const pickBudget = (budget) => {
@@ -419,7 +338,6 @@
   $("#participant-id").textContent = `参加者ID：${await getParticipantId()}`;
   fillForm(settings);
   renderGallery();
-  renderPack();
   await renderDashboard();
   showTab(settings.onboarded ? "dashboard" : "setup");
 })();

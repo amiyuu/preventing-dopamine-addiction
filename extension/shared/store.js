@@ -27,8 +27,7 @@ const DOPA_STORE = (() => {
     budget: { min: null, demoMin: null, log: [] },
     stepsDone: [], // 今日達成した「小さな一歩」の文言
     sessions: [], // 視聴1回ずつの記録 { start, end, site, maxLevel, endLevel, overBudget, adShown, how, demo }
-    events: [], // { at, type, detail }
-    lastCoaching: null // { at, text, source }
+    events: [] // { at, type, detail }
   });
 
   const emptyState = () => ({
@@ -153,12 +152,7 @@ const DOPA_STORE = (() => {
     return todayStr(d);
   };
 
-  async function getPack() {
-    const d = await chrome.storage.local.get(K.pack);
-    return d[K.pack] || null;
-  }
-
-  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, getPack, todayStr, emptyUsage, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getState, saveState, resetState };
+  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyUsage, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getState, saveState, resetState };
 })();
 
 globalThis.DOPA_STORE = DOPA_STORE;
