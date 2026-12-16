@@ -119,7 +119,7 @@ const DOPA_CONFIG = {
   ],
 
   // 5秒オンボーディングで選ぶ目標。選ぶと学習先・学習キーワード・反実仮想の単位がまとめて決まる
-  //   studyUrl が空の目標は飛ぶ先がまだ決まっていない（チームで相談中）。空のときは「行く」で設定画面が開く
+  //   ask がある目標は、押すと一言だけ入力してもらい、その言葉を searchTemplate の {q} に入れた Google 検索を飛ぶ先にする
   goalPresets: [
     {
       id: "english", emoji: "📘", label: "英語",
@@ -135,7 +135,8 @@ const DOPA_CONFIG = {
     },
     {
       id: "exam", emoji: "📝", label: "資格・試験",
-      studyUrl: "", // 要相談
+      ask: "どの資格・試験？ 例：基本情報、簿記2級、TOEIC",
+      searchTemplate: "{q} 過去問",
       studyKeywords: "過去問, 資格, 試験対策, 解説",
       units: [{ unit: "過去問", counter: "問", perMinute: 0.5 }]
     },
@@ -147,7 +148,7 @@ const DOPA_CONFIG = {
     },
     {
       id: "exercise", emoji: "💪", label: "運動",
-      studyUrl: "", // 要相談
+      studyUrl: "https://www.mtgec.jp/wellness/sixpad/", // SIXPAD 公式サイト
       studyKeywords: "筋トレ, ストレッチ, トレーニング",
       units: [{ unit: "腕立て伏せ", counter: "回", perMinute: 15 }, { unit: "スクワット", counter: "回", perMinute: 20 }]
     },
@@ -159,7 +160,8 @@ const DOPA_CONFIG = {
     },
     {
       id: "other", emoji: "✏️", label: "その他",
-      studyUrl: "", // 要相談
+      ask: "やりたいことを一言で 例：卒論、ギター",
+      searchTemplate: "{q} やり方",
       studyKeywords: "",
       units: [] // 空なら counterfactualUnits を使う
     }
