@@ -354,7 +354,6 @@
       log: (budget?.log || []).filter((e) => !e.demo).map(({ at, type, site, from, to, usedSec }) => ({ at, type, site, from, to, usedSec }))
     };
   };
-  const BUDGET_COLS = ["firstMin", "finalMin", "opens", "upCount", "upMin", "downCount", "downMin", "netMin"];
 
   const pickDay = (u) => ({
     date: u.date,
@@ -383,26 +382,6 @@
     };
   }
 
-  // 1日 = 1行の CSV にする（Excel / Google スプレッドシートでそのまま開ける形）
-  function toCsv(data) {
-    const sites = [...new Set(data.days.flatMap((d) => Object.keys(d.bySite)))];
-    const hours = Array.from({ length: 24 }, (_, h) => h);
-    const min = (sec) => Math.round(((sec || 0) / 60) * 10) / 10; // 秒 → 分（小数1桁）
-    const header = ["participantId", "date", "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone", ...BUDGET_COLS.map((k) => `budget_${k}`), ...sites.map((k) => `site_${k}_min`), ...hours.map((h) => `h${h}_min`)];
-    const rows = data.days.map((d) => [
-      data.participantId, d.date, min(d.wasteSec), min(d.studySec), d.invested, d.adShown, d.adDismissed, d.unlocks, d.stepsDone,
-      ...BUDGET_COLS.map((k) => d.budget[k]),
-      ...sites.map((k) => min(d.bySite[k])),
-      ...hours.map((h) => min(d.hourly[h]))
-    ]);
-    // カンマ・改行・" を含む値は "…" で囲み、中の " は "" に変える（CSV のルール）
-    const cell = (v) => {
-      const s = String(v ?? "");
-      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    };
-    return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
-  }
-
   // サーバーを通さず、ページの中で作った文字列をそのままファイルとして保存させる
   function download(filename, text, type) {
     const blob = new Blob([text], { type });
@@ -414,17 +393,10 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000); // 使い終わった URL を片付ける
   }
 
-  const exportName = (id, ext) => `dopa-guard_${id}_${S.todayStr()}.${ext}`;
-
-  $("#btn-export-json").addEventListener("click", async () => {
+  // 書き出しは JSON だけ（情報を落とさない形）。全員分の CSV はチーム側で tools/merge-exports.js が作る
+  $("#btn-export").addEventListener("click", async () => {
     const data = await buildExport();
-    download(exportName(data.participantId, "json"), JSON.stringify(data, null, 2), "application/json");
-  });
-
-  $("#btn-export-csv").addEventListener("click", async () => {
-    const data = await buildExport();
-    // 先頭の \uFEFF（BOM）は、Excel で開いたときに日本語や記号が文字化けしないための目印
-    download(exportName(data.participantId, "csv"), "\uFEFF" + toCsv(data), "text/csv");
+    download(`dopa-guard_${data.participantId}_${S.todayStr()}.json`, JSON.stringify(data, null, 2), "application/json");
   });
 
   // ---- 初期表示 ----
