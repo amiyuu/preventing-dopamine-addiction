@@ -18,7 +18,8 @@
         <!-- 目標カードと一言の入力欄は shared/goal-picker.js が作る -->
         <div id="goal-picker"></div>
 
-        <p id="budget-note" class="muted small"></p>
+        <!-- 自由視聴時間は content/budget.js が、サイトを開くたびに聞く（ここでは決めない） -->
+        <p class="muted small">ショート動画も禁止しません。YouTube・TikTok などを開くと、今日見る時間を選ぶ画面が出ます。</p>
       </section>
 
       <!-- ===== ステップ2：完了 ===== -->
@@ -26,8 +27,9 @@
         <p class="eyebrow">準備できました</p>
         <h1 id="done-title">—</h1>
         <ul class="done-list">
-          <li id="done-budget"></li>
-          <li>それを超えると、画面が少しずつ色あせて、音がこもっていきます。</li>
+          <li>YouTube・TikTok などを開くと、<strong>今日見る時間（全サイト合計）</strong>を選ぶ画面が出ます。</li>
+          <li>その時間までは普通に見られます。超えると、画面が少しずつ色あせて、音がこもっていきます。</li>
+          <li>途中で変えたくなったら、画面左下の「⏱ 残り◯分」から変えられます。</li>
           <li id="done-url"></li>
         </ul>
         <div class="row">
