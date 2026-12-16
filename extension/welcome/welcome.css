@@ -1,26 +1,7 @@
-/* 歓迎ページ専用。色・ボタン・入力欄は options.css を使い回す */
-/* display を指定したクラスは hidden 属性より強いので、hidden を優先させる */
-[hidden] { display: none !important; }
-
+/* 歓迎ページ専用。色・ボタン・入力欄・目標カードは options.css を使い回す */
 .welcome { max-width: 640px; padding-top: 56px; }
 .welcome h1 { margin: 0 0 8px; font-size: 26px; }
 .welcome .small { font-size: 12px; margin-top: 16px; }
-
-.goals {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 10px; margin-top: 20px;
-}
-.goal {
-  display: flex; align-items: center; gap: 10px;
-  background: #fff; color: var(--ink); border: 1px solid var(--line);
-  border-radius: 14px; padding: 14px 16px; font-size: 15px; font-weight: 600;
-  text-align: left; cursor: pointer; transition: transform 0.1s, border-color 0.1s;
-}
-.goal:hover { border-color: var(--accent); transform: translateY(-1px); }
-.goal .emoji { font-size: 22px; }
-
-.other { display: flex; gap: 8px; margin-top: 12px; }
-.other input { flex: 1; }
 
 .done-list { margin: 12px 0 20px; padding-left: 20px; line-height: 1.9; color: var(--muted); }
 .done-list strong { color: var(--ink); }

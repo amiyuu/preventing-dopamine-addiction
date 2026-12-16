@@ -15,13 +15,8 @@
         <h1>いま一番やりたいことは？</h1>
         <p class="muted">1つ選ぶだけで準備完了です。あとから設定画面で変えられます。</p>
 
-        <div id="goals" class="goals"></div>
-
-        <!-- 資格・試験／その他を押したときだけ出る、一言の入力欄 -->
-        <form id="ask-form" class="other" hidden>
-          <input id="ask-text" maxlength="40" />
-          <button type="submit">これにする</button>
-        </form>
+        <!-- 目標カードと一言の入力欄は shared/goal-picker.js が作る -->
+        <div id="goal-picker"></div>
 
         <p id="budget-note" class="muted small"></p>
       </section>
@@ -44,6 +39,7 @@
 
     <script src="../shared/config.js"></script>
     <script src="../shared/store.js"></script>
+    <script src="../shared/goal-picker.js"></script>
     <script src="welcome.js"></script>
   </body>
 </html>
