@@ -5,7 +5,7 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "1.0.0-test1",
+  codeVersion: "1.0.0-test2",
   // 監視対象。kind によって判定の初期値が変わる
   //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルをキーワードでまとめて判定する
   //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
@@ -122,6 +122,7 @@ const DOPA_CONFIG = {
   historyKeepDays: 365, // 1日ごとの集計を何日分残すか
   eventsPerDay: 300, // 1日に残すイベント（広告が出た・閉じた など）の数
   sessionsPerDay: 300, // 1日に残す視聴の記録の数
+  togglesPerDay: 300, // 1日に残すオン・オフの記録の数
   sessionMinSec: 3, // これより短い視聴は記録しない（タブを切り替えた拍子に一瞬表示されただけ、など）
   sessionGapSec: 15, // 暇つぶし動画から何秒離れたら「1回の視聴が終わった」とみなすか
 
@@ -188,6 +189,10 @@ const DOPA_CONFIG = {
     pendingBudget: null, // 初期値を長くする変更は翌日から有効 { min, from: "YYYY-MM-DD" }
     disabledSiteIds: [] // 監視しないサイトの id（targets の id）
   },
+
+  // 昔の版（AI 連携があったころ）の設定項目と保存データ。API キーを含むので、読むときに捨て、更新時に端末からも消す
+  legacySettings: ["apiKey", "aiProvider", "model", "shareActivity", "context"],
+  legacyStorageKeys: ["dopa:pack"],
 
   // chrome.storage のキー
   storageKeys: {

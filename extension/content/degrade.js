@@ -12,7 +12,8 @@
     if (!host) {
       host = document.createElement("dopa-guard-root");
       host.style.cssText = "all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:none;";
-      root = host.attachShadow({ mode: "open" });
+      // closed：見ているサイトのプログラムから、画面の文字を読んだりボタンを押したりできないようにする
+      root = host.attachShadow({ mode: "closed" });
       // X・Instagram などは CSP で <style> の埋め込みを禁止しているので、
       // CSP の影響を受けない adoptedStyleSheets で CSS を読み込む（使えない環境だけ <style>）
       let styleTag = "";

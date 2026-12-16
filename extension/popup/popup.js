@@ -30,7 +30,8 @@
   }
 
   async function render() {
-    const [settings, usage, state] = await Promise.all([S.getSettings(), S.getUsage(), S.getState()]);
+    const [settings, allUsage, state] = await Promise.all([S.getSettings(), S.getUsage(), S.getState()]);
+    const usage = S.usageView(allUsage, settings.demoMode); // デモ中はデモの分だけを見せる
 
     $("status").textContent = settings.enabled ? "有効" : "無効";
     $("status").classList.toggle("off", !settings.enabled);

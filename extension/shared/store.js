@@ -10,8 +10,8 @@ const DOPA_STORE = (() => {
   const pad = (n) => String(n).padStart(2, "0");
   const todayStr = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-  const emptyUsage = () => ({
-    date: todayStr(),
+  // 数えるもの。普段の分は usage の直下、デモ用倍速モードの分は usage.demo に、同じ形で分けて入れる
+  const emptyCounters = () => ({
     wasteSec: 0,
     studySec: 0,
     invested: 0, // 偽広告から学習先へ飛んだ回数
@@ -21,14 +21,24 @@ const DOPA_STORE = (() => {
     hourly: Array(24).fill(0), // 時間帯ごとの暇つぶし秒数
     bySite: {}, // サイトごとの暇つぶし秒数 { "youtube-shorts": 120, "tiktok": 30 }
     formats: {}, // 広告フォーマットごとの { shown, go, dismissed, ignored }
+    stepsDone: [], // 今日達成した「小さな一歩」の文言
+    events: [] // { at, type, detail }
+  });
+
+  const emptyUsage = () => ({
+    date: todayStr(),
+    ...emptyCounters(),
+    demo: null, // デモ中の分（emptyCounters と同じ形）。履歴にも書き出しにも入れない
     // 今日の自由視聴時間と、その変更の記録。デモ用倍速モードの分は demoMin / demo: true に分ける
     //   log: { at, type, site, demo } ＋ set / change には { from, to, usedSec }
     //     open … タブでサイトを新しく開いた ／ set … 開いたときに時間を決めた ／ change … 見始めてから変えた
     budget: { min: null, demoMin: null, log: [] },
-    stepsDone: [], // 今日達成した「小さな一歩」の文言
     sessions: [], // 視聴1回ずつの記録 { start, end, site, maxLevel, endLevel, overBudget, adShown, how, demo }
-    events: [] // { at, type, detail }
+    toggles: [] // オン・オフの記録 { at, target, on, demo }。target は "app"（全体）か、サイトの id（targets の id）
   });
+
+  // 画面に出す集計。デモ中はデモの分だけ、普段は普段の分だけを見せる
+  const usageView = (usage, demo) => (demo ? { ...usage, ...emptyCounters(), ...(usage.demo || {}) } : usage);
 
   const emptyState = () => ({
     date: todayStr(),
@@ -44,7 +54,9 @@ const DOPA_STORE = (() => {
 
   async function getSettings() {
     const d = await chrome.storage.local.get(K.settings);
-    return { ...C.defaultSettings, ...(d[K.settings] || {}) };
+    const s = { ...C.defaultSettings, ...(d[K.settings] || {}) };
+    for (const k of C.legacySettings) delete s[k];
+    return s;
   }
 
   async function saveSettings(patch) {
@@ -68,6 +80,16 @@ const DOPA_STORE = (() => {
   async function getHistory() {
     const d = await chrome.storage.local.get(K.history);
     return d[K.history] || [];
+  }
+
+  // 今日より前の日の集計。履歴へ移すのは次に記録が届いたときなので、
+  // まだ移っていない日（最後に使った日）が usage に残っていれば、それも足す
+  async function getPastDays() {
+    const d = await chrome.storage.local.get([K.history, K.usage]);
+    const history = d[K.history] || [];
+    const last = d[K.usage];
+    if (!last?.date || last.date === todayStr() || history.some((day) => day.date === last.date)) return history;
+    return [...history, { ...emptyUsage(), ...last }];
   }
 
   async function getState() {
@@ -152,7 +174,7 @@ const DOPA_STORE = (() => {
     return todayStr(d);
   };
 
-  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyUsage, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getState, saveState, resetState };
+  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyCounters, emptyUsage, usageView, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getPastDays, getState, saveState, resetState };
 })();
 
 globalThis.DOPA_STORE = DOPA_STORE;
