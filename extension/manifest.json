@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Dopa Guard（仮）",
-  "version": "1.0.0",
+  "version": "1.0.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsk0r192JK9wqcIBf7mrspoVhrs2sRRVq0qXri9qfFIyNWUNvbIbkVcI2yC832R13s5kjiFtIrg5a4O7cv6Y3ZnUw5WVlKzvbO2AdHCY5YBr0m+gZn7a4BAmoq5XNtBTxkwae/E6rM8iWI1/DuT8O+GeJIPpzPzgrRxWkmiI4Ey3G6vLSv7sr8Gk3KbeL9QzVa0PkEbjH3ZoOpXogi+kctiyINpfVwMz0kHHzGOtIN5mq99+65eC7gMSKrQUdn+GAH1/SZ8Kjhi8uuDHd3KwfsG88/aSL2M1Hzlos/67uEsMHebE8zaToYHck2+xs8VPC7753/9fmBumLW3klZSRf7QIDAQAB",
   "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。ショート動画・SNS の無意識視聴を減らす拡張機能。",
   "permissions": [
     "storage",

@@ -30,7 +30,8 @@
   }
 
   async function render() {
-    const [settings, allUsage, state] = await Promise.all([S.getSettings(), S.getUsage(), S.getState()]);
+    const settings = await S.getSettings(); // どちらのモードの状態を読むかを決めるので先に読む
+    const [allUsage, state] = await Promise.all([S.getUsage(), S.getState(settings.demoMode)]); // デモ中はデモの状態
     const usage = S.usageView(allUsage, settings.demoMode); // デモ中はデモの分だけを見せる
 
     $("status").textContent = settings.enabled ? "有効" : "無効";

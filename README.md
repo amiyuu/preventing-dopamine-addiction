@@ -73,7 +73,7 @@ extension/
 | メッセージ | 送り元 → 先 | 内容 |
 |---|---|---|
 | `judge` | content → SW | Shorts `{ kind, titles }`、通常動画 `{ kind, meta }` → `{ label: "study"｜"waste"｜"unsure", reason, source }` |
-| `track` | content → SW | `{ waste, study, sites, hour, demo }`（秒、10秒ごと） |
+| `track` | content → SW | `{ waste, study, unsure, sites, hour, demo }`（秒、10秒ごと。unsure は保留・判定待ちの動画の時間で、制限には使わない） |
 | `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab", detail: { format, persona }, demo }` |
 | `heartbeat` | content → SW | 視聴中のタブとして記録（タブ閉鎖の検知用） |
 | `siteOpen` | content → SW | サイトを表示した。新しく開いたタブなら1回と数える → `{ ask }`（時間を決める画面を出すか） |
@@ -105,7 +105,7 @@ extension/
 - TikTok・X・Instagram はテストページでしか確認していない（各サイトの実ページ、特に X・Instagram の CSP の下で表示が崩れないかは未確認）
 - TikTok・X・Instagram はタイトルでの学習／暇つぶし判定をせず、サイト全体を暇つぶし扱いにしている（学習用の投稿でも劣化する）
 - 解除の儀式に回数の制限はない（深呼吸の5秒が摩擦の役割）
-- 音声は音量を下げるだけ（ローパスフィルタによる「こもり音」は未実装）
+- 音声は音量を下げ、ローパスフィルタを3段重ねて「こもり音」にする（`muffleStages`）
 - 未来の自分の画像は同梱のイラスト（AI は使わない）
 - 以前の版（AI 連携あり）で保存した API キーは、拡張機能を更新（↻）したときに端末から消える
 

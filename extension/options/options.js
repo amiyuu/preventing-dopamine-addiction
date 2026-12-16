@@ -283,6 +283,7 @@
     date: u.date,
     wasteSec: u.wasteSec || 0,
     studySec: u.studySec || 0,
+    unsureSec: u.unsureSec ?? null, // 保留の時間。数え始める前の版の日は null（0秒と区別する）
     invested: u.invested || 0,
     adShown: u.adShown || 0,
     adDismissed: u.adDismissed || 0,

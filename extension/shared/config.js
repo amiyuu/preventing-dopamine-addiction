@@ -81,10 +81,12 @@ const DOPA_CONFIG = {
   budgetMaxMin: 240,
   // デモ用倍速モードでの自由視聴時間（分・倍率込み）。×10 なら実時間12秒
   demoBudgetMin: 2,
-  // 自由視聴時間を超えたら、その日はこの劣化ポイントより下には戻らない（ほぼ白黒）。
+  // 自由視聴時間を超えたら、その日はこの劣化ポイントより下には戻らない。
+  // 段階1の始まり（levels[1].afterSec）にそろえて、超えたあとは 1 → 2 → 3 と少しずつ強くする
+  // （いきなり段階3にすると「どの段階で見るのをやめたか」を比べられないため）。
   // さらに 超えた時間 × overFloorRatio だけ下限が上がり、最大で限界ライン（広告）まで。
   // タブを閉じても・再読み込みしても・しばらく離れても戻らない。学習動画を見ている間だけ色が戻る
-  overFloorBaseSec: 9 * 60,
+  overFloorBaseSec: 3 * 60,
   overFloorRatio: 0.5,
   // 通常動画のカテゴリがページに現れるのを待つ秒数（過ぎたらタイトルだけで判定）
   metaWaitSec: 5,
@@ -199,7 +201,8 @@ const DOPA_CONFIG = {
     settings: "dopa:settings",
     usage: "dopa:usage", // 今日の集計（service worker だけが書き込む）
     history: "dopa:history", // 過去の日ごとの集計
-    state: "dopa:state" // 劣化ポイントなど（content script が書き込む）
+    state: "dopa:state", // 劣化ポイントなど（content script が書き込む）
+    demoState: "dopa:demoState" // デモ用倍速モード中の劣化ポイントなど。普段の state と混ぜない
   }
 };
 
