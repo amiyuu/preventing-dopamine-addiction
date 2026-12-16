@@ -5,3 +5,4 @@
 
 .done-list { margin: 12px 0 20px; padding-left: 20px; line-height: 1.9; color: var(--muted); }
 .done-list strong { color: var(--ink); }
+.privacy { margin: 0 0 20px; padding: 10px 12px; background: #fffaf2; border-radius: 10px; line-height: 1.7; }
