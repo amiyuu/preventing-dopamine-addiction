@@ -337,6 +337,8 @@
     if (!session) return;
     const s = session;
     session = null;
+    // タブを切り替えた拍子に一瞬だけ表示された、などのごく短い視聴は記録しない（回数の水増しを防ぐ）
+    if (s.last - s.start < C.sessionMinSec * 1000) return;
     DOPA.send({
       type: "session",
       session: { start: s.start, end: s.last, site: s.site, maxLevel: s.maxLevel, endLevel: s.endLevel, overBudget: s.overBudget, adShown: s.adShown, how, demo: !!settings.demoMode }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dopa Guard（仮）",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。ショート動画・SNS の無意識視聴を減らす拡張機能。",
   "permissions": [
     "storage",
