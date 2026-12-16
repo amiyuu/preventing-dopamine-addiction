@@ -61,7 +61,6 @@ h3 { margin: 0 0 8px; font-size: 16px; }
 .hourly .bar.today { outline: 2px solid var(--accent-2); outline-offset: 1px; }
 .hourly-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 4px; }
 
-.coaching { margin: 0; font-size: 15px; line-height: 1.8; white-space: pre-wrap; }
 .events { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .events li { display: flex; gap: 10px; }
 .events time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 44px; }
@@ -110,10 +109,6 @@ button:disabled { opacity: 0.5; cursor: wait; }
 
 /* 共有内容のプレビュー */
 details.inner { background: #fffdf9; }
-.context-preview { white-space: pre-wrap; font-size: 12px; line-height: 1.7; background: #f7f3ec; border-radius: 8px; padding: 10px; margin: 0; max-height: 260px; overflow: auto; }
-.pack-preview { font-size: 13px; line-height: 1.7; }
-.pack-preview h4 { margin: 8px 0 2px; font-size: 13px; }
-.pack-preview ul { margin: 0; padding-left: 18px; }
 
 /* 広告ギャラリー */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

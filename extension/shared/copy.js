@@ -1,15 +1,14 @@
 // 広告・通知に表示する文言。
-// AI が生成した「文言パック」（dopa:pack）があればそれを使い、なければ目標から作るテンプレートを使う。
+// 選んだ目標と「もっと自分ごとにする」の入力から、テンプレートで作る。
 // content script・service worker・options 共通。
 const DOPA_COPY = (() => {
   const C = globalThis.DOPA_CONFIG;
 
-  function fallbackPack(s) {
+  function build(s) {
     const goal = s.goal || "やりたいこと";
     const preset = C.goalPresets.find((p) => p.id === s.goalId);
     const past = s.pastEffort || "受験期に毎日机に向かっていた";
     return {
-      source: "template",
       personas: {
         future: {
           title: "あなたの理想の未来は、こんな姿ですか？",
@@ -42,24 +41,7 @@ const DOPA_COPY = (() => {
     };
   }
 
-  // AI パックを優先し、欠けている項目はテンプレートで埋める。目標が変わったら古いパックは使わない
-  function build(s, pack) {
-    const fb = fallbackPack(s);
-    const p = pack && pack.goal === (s.goal || "") ? pack : null;
-    if (!p) return fb;
-    const persona = (k) => (p.personas?.[k]?.title && p.personas?.[k]?.body ? p.personas[k] : fb.personas[k]);
-    const list = (k) => (Array.isArray(p[k]) && p[k].length ? p[k] : fb[k]);
-    return {
-      source: p.source || "ai",
-      personas: { future: persona("future"), past: persona("past"), over: persona("over") },
-      nudges: list("nudges"),
-      dismissLabels: list("dismissLabels"),
-      nextSteps: list("nextSteps"),
-      units: list("units")
-    };
-  }
-
-  return { fallbackPack, build };
+  return { build };
 })();
 
 globalThis.DOPA_COPY = DOPA_COPY;

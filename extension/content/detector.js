@@ -1,5 +1,5 @@
 // 検知担当：ページ種別・再生状態・ショート動画の切替（スワイプ）・動画タイトルの蓄積・操作の有無。
-// タイトルはローカルに貯めるだけで、AI 判定は main.js がまとめて依頼する。
+// タイトルはローカルに貯めるだけで、判定は main.js が service worker にまとめて依頼する（外部には送らない）。
 (() => {
   const DOPA = globalThis.DOPA;
   const C = globalThis.DOPA_CONFIG;
