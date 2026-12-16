@@ -37,6 +37,21 @@ const byKey = new Map();
 for (const r of allRows) byKey.set(`${r.participantId} ${r.date}`, r);
 const rows = [...byKey.values()].sort((a, b) => a.participantId.localeCompare(b.participantId) || a.date.localeCompare(b.date));
 
+// ---- 3.5 その日の終わりにアプリがオフだったかを、オン・オフの記録から順にたどる ----
+// 「切っていた日」と「見なかった日」を見分けるため。オフのまま一度も動かなかった日は行そのものがないので、
+// 前の行の appOffAtEnd が 1 なら、その間はオフだったと読む。記録を始める前の版の日は空欄にする
+const latest = new Map(exportsList.map((e) => [e.participantId, e])); // 古い順なので、最後に残るのは新しい書き出し
+for (const [id, e] of latest) {
+  const days = rows.filter((r) => r.participantId === id && r.toggles);
+  const first = days.flatMap((r) => r.toggles).find((t) => t.target === "app");
+  let on = first ? !first.on : e.settings?.enabled !== false; // 最初の切り替えより前は、その逆の状態だった
+  for (const r of days) {
+    for (const t of r.toggles) if (t.target === "app") on = t.on;
+    r.appOffAtEnd = on ? 0 : 1;
+  }
+}
+const offCount = (d, isApp) => d.toggles?.filter((t) => !t.on && (t.target === "app") === isApp).length;
+
 // ---- 4. CSV の列を決める（サイト・広告の形は、誰かのデータに出てきたものだけ列にする） ----
 const union = (pick) => [...new Set(rows.flatMap((r) => Object.keys(pick(r) || {})))].sort();
 const sites = union((r) => r.bySite);
@@ -46,13 +61,14 @@ const BUDGET_COLS = ["firstMin", "finalMin", "opens", "upCount", "upMin", "downC
 const min = (sec) => Math.round(((sec || 0) / 60) * 10) / 10; // 秒 → 分（小数1桁）
 // 視聴1回ずつの記録を、1日の数にまとめる（細かい分析は JSON の sessions を直接見る）
 const LEVELS = [0, 1, 2, 3];
-const HOWS = ["stopped", "leftTab", "invested"];
+const HOWS = ["stopped", "leftTab", "invested", "disabled", "demoToggled"];
+const NOT_QUIT = ["disabled", "demoToggled"]; // 設定を変えて記録が区切れただけで、見るのをやめたとは限らない
 const sessionCols = (d) => {
   const ss = d.sessions || [];
   const count = (f) => ss.filter(f).length;
   return [
     ss.length,
-    ...LEVELS.map((lv) => count((s) => s.endLevel === lv)), // どの段階でやめたか
+    ...LEVELS.map((lv) => count((s) => s.endLevel === lv && !NOT_QUIT.includes(s.how))), // どの段階でやめたか
     ...HOWS.map((h) => count((s) => s.how === h)), // どうやめたか
     count((s) => s.adShown) // 広告が出た視聴の数
   ];
@@ -61,6 +77,7 @@ const sessionCols = (d) => {
 const header = [
   "participantId", "codeVersion", "date", "partialDay",
   "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone",
+  "appOffCount", "siteOffCount", "appOffAtEnd",
   ...BUDGET_COLS.map((k) => `budget_${k}`),
   "sessions", ...LEVELS.map((lv) => `end_lv${lv}`), ...HOWS.map((h) => `how_${h}`), "sessions_adShown",
   ...sites.map((k) => `site_${k}_min`),
@@ -70,6 +87,7 @@ const header = [
 const lines = rows.map((d) => [
   d.participantId, d.codeVersion, d.date, d.partialDay,
   min(d.wasteSec), min(d.studySec), d.invested, d.adShown, d.adDismissed, d.unlocks, d.stepsDone,
+  offCount(d, true), offCount(d, false), d.appOffAtEnd,
   ...BUDGET_COLS.map((k) => d.budget?.[k]), // 分・回数のまま（min() に通さない）。決めていない日は空欄
   ...sessionCols(d),
   ...sites.map((k) => min(d.bySite?.[k])),

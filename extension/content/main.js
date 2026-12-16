@@ -142,6 +142,8 @@
     wasteText: wasteText(),
     videoRect: detector.activeVideo()?.getBoundingClientRect() || null
   });
+  // デモ中の分は service worker が普段の集計と分けるので、どちらなのかを必ず付けて送る
+  const sendEvent = (event, detail) => DOPA.send({ type: "event", event, detail, demo: !!settings.demoMode });
   const detailOf = (info) => ({ format: info.format, persona: info.persona });
 
   // 重い広告（限界ライン）：動画を止めて選ばせる
@@ -155,12 +157,12 @@
       onGo: (i) => goToStudy(i),
       onDismiss: (i) => {
         state.nextAdAt = state.degradeSec + C.adRepeatSec;
-        DOPA.send({ type: "event", event: "adDismissed", detail: detailOf(i) });
+        sendEvent("adDismissed", detailOf(i));
         resumeVideos();
       }
     });
     if (info) {
-      DOPA.send({ type: "event", event: "adShown", detail: detailOf(info) });
+      sendEvent("adShown", detailOf(info));
       if (session) session.adShown = true;
     } else resumeVideos();
   }
@@ -173,11 +175,11 @@
       format,
       ctx: adCtx(),
       onGo: (i) => goToStudy(i),
-      onDismiss: (i) => DOPA.send({ type: "event", event: "nudgeDismissed", detail: detailOf(i) }),
-      onIgnore: (i) => DOPA.send({ type: "event", event: "nudgeIgnored", detail: detailOf(i) })
+      onDismiss: (i) => sendEvent("nudgeDismissed", detailOf(i)),
+      onIgnore: (i) => sendEvent("nudgeIgnored", detailOf(i))
     });
     if (info) {
-      DOPA.send({ type: "event", event: "nudgeShown", detail: detailOf(info) });
+      sendEvent("nudgeShown", detailOf(info));
       if (session) session.adShown = true;
     }
   }
@@ -188,7 +190,7 @@
     detector.videos().forEach((v) => v.pause());
     state.nextAdAt = state.degradeSec + C.adRepeatSec;
     persist(true);
-    await DOPA.send({ type: "event", event: "invested", detail: detailOf(info) });
+    await sendEvent("invested", detailOf(info));
     const url = (settings.studyUrl || "").trim();
     if (!url || /^(javascript|data|file):/i.test(url)) {
       DOPA.send({ type: "openOptions" });
@@ -271,7 +273,7 @@
     onDone: async () => {
       state.unlockUntil = Date.now() + (C.unlock.minutes * 60 * 1000) / scale();
       persist(true);
-      await DOPA.send({ type: "event", event: "unlocked" });
+      await sendEvent("unlocked");
     }
   });
 
@@ -302,7 +304,7 @@
     if (!force && Date.now() - lastFlush < 10000) return;
     lastFlush = Date.now();
     if (pending.waste > 0 || pending.study > 0) {
-      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, sites: pending.sites, hour: new Date().getHours() });
+      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, sites: pending.sites, hour: new Date().getHours(), demo: !!settings.demoMode });
       pending.waste = 0;
       pending.study = 0;
       pending.sites = {};
@@ -328,6 +330,7 @@
     if (session && !ad.isBlocking() && now - session.last > C.sessionGapSec * 1000) endSession("stopped");
   }
   // how：stopped（見るのをやめた）／ leftTab（別のタブ・アプリへ移った、タブを閉じた）／ invested（偽広告から学習先へ飛んだ）
+  //       disabled（アプリかこのサイトをオフにした）／ demoToggled（デモ用倍速モードを切り替えた）
   function endSession(how) {
     if (!session) return;
     const s = session;
@@ -389,6 +392,8 @@
       overlay.clear();
       unlock.hide();
       closeBudgetUi();
+      wasWasting = false;
+      trackSession(false, 0, now); // 見ている途中で監視しないサイトへ移ったときも、視聴を終わらせる
       flush();
       return;
     }
@@ -494,8 +499,16 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes[K.settings]) {
-      settings = { ...C.defaultSettings, ...changes[K.settings].newValue };
+      const next = { ...C.defaultSettings, ...changes[K.settings].newValue };
+      if (!!next.demoMode !== !!settings.demoMode) {
+        // 切り替える前の分を、切り替える前のモードの記録として送りきる
+        endSession("demoToggled");
+        flush(true);
+      }
+      settings = next;
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
+      // オフにした時点で視聴を区切る（オフの間も見続けていたことにしない）
+      if (!settings.enabled || detector.disabledHere()) endSession("disabled");
     }
     if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
     const st = changes[K.state]?.newValue;
@@ -508,7 +521,7 @@
 
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState === "hidden") {
-      if (wasWasting) DOPA.send({ type: "event", event: "leftTab" });
+      if (wasWasting) sendEvent("leftTab");
       endSession("leftTab"); // 別のタブ・アプリへ移った（タブを閉じたときもここを通る）
       persist(true);
       flush(true);

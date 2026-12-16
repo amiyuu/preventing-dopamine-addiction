@@ -134,14 +134,16 @@
       ? rows
           .map(
             ({ day, r }) => `<tr><td>${day.date}</td><td>${r.opens}回</td><td>${r.setMins.length ? r.setMins.map((m) => `${m}分`).join(" → ") : "—"}</td>
-              <td>${tally(r.watching)}</td><td>${tally(r.reopen)}</td><td>${signed(r.netMin)}</td><td>${fmtMin(day.wasteSec || 0)}</td></tr>`
+              <td>${tally(r.watching)}</td><td>${tally(r.reopen)}</td><td>${signed(r.netMin)}</td><td>${day.wasteSec == null ? "—" : fmtMin(day.wasteSec)}</td></tr>`
           )
           .join("")
       : '<tr><td colspan="7">まだ記録がありません。</td></tr>';
   }
 
   async function renderDashboard() {
-    const [usage, history, settings] = await Promise.all([S.getUsage(), S.getHistory(), S.getSettings()]);
+    const [allUsage, past, settings] = await Promise.all([S.getUsage(), S.getPastDays(), S.getSettings()]);
+    const demo = !!settings.demoMode;
+    const usage = S.usageView(allUsage, demo); // デモ中はデモの分だけを見せる
 
     $("#s-invested").textContent = usage.invested;
     $("#s-study").textContent = fmtMin(usage.studySec);
@@ -160,19 +162,22 @@
     $("#future-caption").textContent = caption;
     $("#future-detail").textContent = `今日：未来への投資 ${Math.round(investMin)}分相当 ／ 暇つぶし ${Math.round(wasteMin)}分`;
 
-    // 時間帯分析（過去の日も合算）
+    // 時間帯分析（過去の日も合算。デモの分は今日しか残していないので、デモ中は今日だけ）
     const total = Array(24).fill(0);
-    for (const day of [...history, usage]) day.hourly?.forEach((v, h) => (total[h] += v));
+    const hourlyDays = demo ? [usage] : [...past, usage];
+    for (const day of hourlyDays) day.hourly?.forEach((v, h) => (total[h] += v));
     const max = Math.max(...total, 1);
     $("#hourly").innerHTML = total
       .map((v, h) => `<div class="bar${h === new Date().getHours() ? " today" : ""}" style="height:${Math.max(2, (v / max) * 100)}%" title="${h}時台：${fmtMin(v)}"></div>`)
       .join("");
     const worst = total.indexOf(Math.max(...total));
-    $("#worst-hour").textContent = total[worst] > 0 ? `${worst}時台にいちばん暇つぶしが増えます（${history.length + 1}日分）。この時間の前に、やることを1つ決めておきましょう。` : "まだデータがありません。";
+    $("#worst-hour").textContent = total[worst] > 0 ? `${worst}時台にいちばん暇つぶしが増えます（${hourlyDays.length}日分）。この時間の前に、やることを1つ決めておきましょう。` : "まだデータがありません。";
 
     await renderSteps(usage);
     renderFormats(usage);
-    renderBudgetLog([usage, ...history.slice(-30).reverse()], !!settings.demoMode); // 画面には直近30日分だけ出す
+    // 画面には直近30日分だけ出す。過去の日の視聴時間は普段の分しかないので、デモ中は出さない
+    const recent = past.slice(-30).reverse();
+    renderBudgetLog([usage, ...(demo ? recent.map((day) => ({ ...day, wasteSec: null })) : recent)], demo);
 
     const events = usage.events.slice(-15).reverse();
     $("#events").innerHTML = events.length
@@ -290,11 +295,13 @@
     // その日のイベント。detail には広告の形と語り手（future / past / over）しか入らない
     events: (u.events || []).map(({ at, type, detail }) => ({ at, type, detail })),
     // 視聴1回ずつの記録。デモ用倍速モードの分は効果検証に使わないので外す
-    sessions: (u.sessions || []).filter((s) => !s.demo)
+    sessions: (u.sessions || []).filter((s) => !s.demo),
+    // アプリ全体（app）とサイト別のオン・オフ。記録を始める前の日は null（「切らなかった」と区別する）
+    toggles: u.toggles ?? null
   });
 
   async function buildExport() {
-    const [settings, usage, history] = await Promise.all([S.getSettings(), S.getUsage(), S.getHistory()]);
+    const [settings, usage, past] = await Promise.all([S.getSettings(), S.getUsage(), S.getPastDays()]);
     return {
       participantId: await getParticipantId(),
       exportedAt: new Date().toISOString(),
@@ -303,9 +310,10 @@
         goalId: settings.goalId, // 選んだ目標カード（english / exam など）。目標の文字そのものは入れない
         dailyBudgetMin: S.configuredBudgetMin(settings),
         demoMode: !!settings.demoMode,
-        enabled: settings.enabled !== false
+        enabled: settings.enabled !== false,
+        disabledSiteIds: settings.disabledSiteIds || []
       },
-      days: [...history, usage].map(pickDay)
+      days: [...past, usage].map(pickDay)
     };
   }
 

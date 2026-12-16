@@ -12,7 +12,8 @@ const K = C.storageKeys;
 // ===== 初期化 =====
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   const settings = await S.getSettings();
-  await chrome.storage.local.set({ [K.settings]: settings });
+  await chrome.storage.local.set({ [K.settings]: settings }); // getSettings が昔の項目（API キーなど）を捨てているので、ここで端末からも消える
+  await chrome.storage.local.remove(C.legacyStorageKeys);
   // 初めて入れたときは、設定画面ではなく5秒で終わる歓迎ページを開く
   if (reason === "install" && !settings.onboarded) chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
 });
@@ -36,13 +37,16 @@ function mutateUsage(fn) {
   return run;
 }
 
+// 数える先。デモ用倍速モードの分は usage.demo に分け、普段の集計に混ぜない
+const counters = (usage, demo) => (demo ? (usage.demo ||= S.emptyCounters()) : usage);
+
 async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions });
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles });
   // 古い日から消す。何日分残すかは config.js で決める
   await chrome.storage.local.set({ [K.history]: history.slice(-C.historyKeepDays) });
 }
@@ -51,6 +55,26 @@ function pushEvent(usage, type, detail) {
   usage.events.push({ at: Date.now(), type, detail: detail ?? null });
   if (usage.events.length > C.eventsPerDay) usage.events = usage.events.slice(-C.eventsPerDay);
 }
+
+// ===== オン・オフの記録 =====
+// popup と設定画面のどちらで変えても拾えるように、設定の変化そのものを見て記録する
+chrome.storage.onChanged.addListener((changes, area) => {
+  const ch = area === "local" ? changes[K.settings] : null;
+  if (!ch?.newValue) return;
+  const before = { ...C.defaultSettings, ...ch.oldValue };
+  const after = { ...C.defaultSettings, ...ch.newValue };
+  const at = Date.now();
+  const list = [];
+  const add = (target, on) => list.push({ at, target, on, demo: !!after.demoMode });
+  if (!!before.enabled !== !!after.enabled) add("app", !!after.enabled);
+  const wasOff = new Set(before.disabledSiteIds || []);
+  const isOff = new Set(after.disabledSiteIds || []);
+  for (const t of C.targets) if (wasOff.has(t.id) !== isOff.has(t.id)) add(t.id, !isOff.has(t.id));
+  if (!list.length) return;
+  mutateUsage((u) => {
+    u.toggles = [...(u.toggles || []), ...list].slice(-C.togglesPerDay);
+  }).catch(() => {}); // 失敗は mutateUsage の中でログに出している
+});
 
 // ===== 判定 =====
 const splitWords = (t) => (t || "").toLowerCase().split(/[\s、,，・/]+/).filter((w) => w.length >= 2);
@@ -124,7 +148,8 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   delete watching[tabId];
   await chrome.storage.session.set({ watching });
   if (Date.now() - at < 60 * 1000) {
-    await mutateUsage((u) => pushEvent(u, "tabClosed"));
+    const { demoMode } = await S.getSettings();
+    await mutateUsage((u) => pushEvent(counters(u, demoMode), "tabClosed"));
   }
 });
 
@@ -136,7 +161,8 @@ const handlers = {
     const hour = Number.isInteger(msg.hour) && msg.hour >= 0 && msg.hour < 24 ? msg.hour : new Date().getHours();
     // サイト別の内訳（targets にある id だけ受け付ける）
     const sites = msg.sites && typeof msg.sites === "object" ? msg.sites : {};
-    await mutateUsage((u) => {
+    await mutateUsage((usage) => {
+      const u = counters(usage, msg.demo);
       u.wasteSec += waste;
       u.studySec += study;
       u.hourly[hour] += waste;
@@ -154,7 +180,8 @@ const handlers = {
     const d = msg.detail && typeof msg.detail === "object" ? msg.detail : {};
     const detail = { format: C.adFormats[d.format] ? d.format : null, persona: ["future", "past", "over"].includes(d.persona) ? d.persona : null };
     const stat = { adShown: "shown", nudgeShown: "shown", invested: "go", adDismissed: "dismissed", nudgeDismissed: "dismissed", nudgeIgnored: "ignored" }[type];
-    await mutateUsage((u) => {
+    await mutateUsage((usage) => {
+      const u = counters(usage, msg.demo);
       if (type === "invested") u.invested += 1;
       if (type === "adShown") u.adShown += 1;
       if (type === "adDismissed") u.adDismissed += 1;
@@ -180,7 +207,7 @@ const handlers = {
       endLevel: level(s.endLevel),
       overBudget: !!s.overBudget,
       adShown: !!s.adShown,
-      how: ["stopped", "leftTab", "invested"].includes(s.how) ? s.how : "stopped",
+      how: ["stopped", "leftTab", "invested", "disabled", "demoToggled"].includes(s.how) ? s.how : "stopped",
       demo: !!s.demo
     };
     if (!rec.start || rec.end < rec.start) return { ok: false };
@@ -224,7 +251,7 @@ const handlers = {
       if (type === "change" && from === to) return;
       u.budget = { ...u.budget, [demo ? "demoMin" : "min"]: to };
       pushBudgetLog(u, { type, site, demo, from, to, usedSec });
-      pushEvent(u, type === "set" ? "budgetSet" : "budgetChanged", { from, to });
+      pushEvent(counters(u, demo), type === "set" ? "budgetSet" : "budgetChanged", { from, to });
     });
     if (type === "set" && sender.tab?.id != null) await chrome.storage.session.set({ [openKey(sender.tab.id)]: { site, answered: true } });
     return { ok: true };
@@ -264,7 +291,9 @@ const handlers = {
 
   async toggleStep(msg) {
     const text = clip(msg.text, 40);
-    const usage = await mutateUsage((u) => {
+    const { demoMode } = await S.getSettings();
+    const usage = await mutateUsage((all) => {
+      const u = counters(all, demoMode);
       const i = u.stepsDone.indexOf(text);
       if (i >= 0) u.stepsDone.splice(i, 1);
       else if (msg.done !== false) {
@@ -272,7 +301,7 @@ const handlers = {
         pushEvent(u, "stepDone", null);
       }
     });
-    return { ok: true, stepsDone: usage.stepsDone };
+    return { ok: true, stepsDone: counters(usage, demoMode).stepsDone };
   }
 };
 

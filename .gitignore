@@ -15,3 +15,7 @@ dist/
 # API キーなどの秘密情報
 .env
 .env.*
+
+# データファイル
+*.csv
+*.json
