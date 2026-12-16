@@ -14,6 +14,7 @@ const DOPA_STORE = (() => {
   const emptyCounters = () => ({
     wasteSec: 0,
     studySec: 0,
+    unsureSec: 0, // 保留（学習か暇つぶしか決められない）・判定待ちの動画を見ていた秒数。制限には使わない
     invested: 0, // 偽広告から学習先へ飛んだ回数
     adShown: 0,
     adDismissed: 0,

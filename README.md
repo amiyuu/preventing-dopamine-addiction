@@ -73,7 +73,7 @@ extension/
 | メッセージ | 送り元 → 先 | 内容 |
 |---|---|---|
 | `judge` | content → SW | Shorts `{ kind, titles }`、通常動画 `{ kind, meta }` → `{ label: "study"｜"waste"｜"unsure", reason, source }` |
-| `track` | content → SW | `{ waste, study, sites, hour, demo }`（秒、10秒ごと） |
+| `track` | content → SW | `{ waste, study, unsure, sites, hour, demo }`（秒、10秒ごと。unsure は保留・判定待ちの動画の時間で、制限には使わない） |
 | `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab", detail: { format, persona }, demo }` |
 | `heartbeat` | content → SW | 視聴中のタブとして記録（タブ閉鎖の検知用） |
 | `siteOpen` | content → SW | サイトを表示した。新しく開いたタブなら1回と数える → `{ ask }`（時間を決める画面を出すか） |

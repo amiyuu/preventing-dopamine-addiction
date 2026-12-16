@@ -45,8 +45,8 @@ async function archive(raw) {
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles });
+  const { date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles } = usage;
+  history.push({ date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles });
   // 古い日から消す。何日分残すかは config.js で決める
   await chrome.storage.local.set({ [K.history]: history.slice(-C.historyKeepDays) });
 }
@@ -158,6 +158,7 @@ const handlers = {
   async track(msg) {
     const waste = Math.max(0, Math.min(3600, Number(msg.waste) || 0));
     const study = Math.max(0, Math.min(3600, Number(msg.study) || 0));
+    const unsure = Math.max(0, Math.min(3600, Number(msg.unsure) || 0));
     const hour = Number.isInteger(msg.hour) && msg.hour >= 0 && msg.hour < 24 ? msg.hour : new Date().getHours();
     // サイト別の内訳（targets にある id だけ受け付ける）
     const sites = msg.sites && typeof msg.sites === "object" ? msg.sites : {};
@@ -165,6 +166,8 @@ const handlers = {
       const u = counters(usage, msg.demo);
       u.wasteSec += waste;
       u.studySec += study;
+      u.unsureSec = (u.unsureSec || 0) + unsure;
+      // 古い版のデータで項目がなくても足せるように
       u.hourly[hour] += waste;
       u.bySite ||= {};
       for (const t of C.targets) {
@@ -207,7 +210,7 @@ const handlers = {
       endLevel: level(s.endLevel),
       overBudget: !!s.overBudget,
       adShown: !!s.adShown,
-      how: ["stopped", "leftTab", "invested", "disabled", "demoToggled"].includes(s.how) ? s.how : "stopped",
+      how: ["stopped", "leftTab", "invested", "disabled", "demoToggled", "unsure"].includes(s.how) ? s.how : "stopped",
       demo: !!s.demo
     };
     if (!rec.start || rec.end < rec.start) return { ok: false };
