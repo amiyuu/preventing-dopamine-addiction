@@ -511,8 +511,9 @@
         // 切り替える前の分を、切り替える前のモードの記録として送りきる
         endSession("demoToggled");
         flush(true);
-        // 切り替える前の状態を、切り替える前のモードのキーに保存しておく
-        await S.saveState(state, settings.demoMode);
+        // 切り替える前の状態を、切り替える前のモードのキーに保存しておく。
+        // 裏のタブは古い状態を持っているので書かない（隠れたときに保存済み）
+        if (document.visibilityState === "visible") await S.saveState(state, settings.demoMode);
         modeChanged = true;
       }
       settings = next;
@@ -550,7 +551,8 @@
   });
 
   window.addEventListener("pagehide", () => {
-    persist(true);
+    // 裏のタブを閉じたときは保存しない（古い状態で、今日使った時間を上書きしないように）
+    if (document.visibilityState === "visible") persist(true);
     flush(true);
   });
 

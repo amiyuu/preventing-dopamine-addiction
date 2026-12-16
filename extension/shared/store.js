@@ -166,7 +166,7 @@ const DOPA_STORE = (() => {
   }
 
   // 自由視聴時間を超えた分から決まる劣化の下限（これより下には回復しない）
-  //   自由時間内は 0（普通に見られる）。超えたら overFloorBaseSec（ほぼ白黒）＋ 超えた時間 × overFloorRatio、最大で限界ライン
+  //   自由時間内は 0（普通に見られる）。超えたら overFloorBaseSec（段階1の始まり）＋ 超えた時間 × overFloorRatio、最大で限界ライン
   function degradeFloor(wasteVirtualSec, budgetMinutes) {
     const over = wasteVirtualSec - budgetMinutes * 60;
     if (over <= 0) return 0;
