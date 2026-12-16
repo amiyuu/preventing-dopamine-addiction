@@ -242,7 +242,7 @@
 
     await renderSteps(usage);
     renderFormats(usage);
-    renderBudgetLog([usage, ...history.slice().reverse()], !!settings.demoMode);
+    renderBudgetLog([usage, ...history.slice(-30).reverse()], !!settings.demoMode); // 画面には直近30日分だけ出す
 
     const events = usage.events.slice(-15).reverse();
     $("#events").innerHTML = events.length
@@ -367,7 +367,9 @@
     bySite: u.bySite || {},
     hourly: u.hourly || Array(24).fill(0),
     formats: u.formats || {},
-    budget: pickBudget(u.budget)
+    budget: pickBudget(u.budget),
+    // その日のイベント。detail には広告の形と語り手（future / past / over）しか入らない
+    events: /* ___③___ */
   });
 
   async function buildExport() {
@@ -376,9 +378,13 @@
       participantId: await getParticipantId(),
       exportedAt: new Date().toISOString(),
       codeVersion: C.codeVersion,
-      settings: { dailyBudgetMin: S.configuredBudgetMin(settings), demoMode: !!settings.demoMode, enabled: settings.enabled !== false },
-      days: [...history, usage].map(pickDay),
-      todayEvents: usage.events // { at, type, detail:{ format, persona } } だけなので個人情報は入らない
+      settings: {
+        goalId: /* ___④___ */, // 選んだ目標カード（english / exam など）。目標の文字そのものは入れない
+        dailyBudgetMin: S.configuredBudgetMin(settings),
+        demoMode: !!settings.demoMode,
+        enabled: settings.enabled !== false
+      },
+      days: [...history, usage].map(pickDay)
     };
   }
 

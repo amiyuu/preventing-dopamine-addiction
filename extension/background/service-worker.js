@@ -44,15 +44,16 @@ async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
-  // 効果検証の書き出し用に、解除の回数と自由視聴時間の記録も履歴に残す
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks });
-  await chrome.storage.local.set({ [K.history]: history.slice(-30) });
+  // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す（②は2か所とも同じ）
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, /* ___②___ */ } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, /* ___②___ */ });
+  // 古い日から消す。何日分残すかは config.js で決める
+  await chrome.storage.local.set({ [K.history]: history.slice(/* ___①___ */) });
 }
 
 function pushEvent(usage, type, detail) {
   usage.events.push({ at: Date.now(), type, detail: detail ?? null });
-  if (usage.events.length > 60) usage.events = usage.events.slice(-60);
+  if (usage.events.length > C.eventsPerDay) usage.events = usage.events.slice(-C.eventsPerDay);
 }
 
 // ===== AI 呼び出し =====
