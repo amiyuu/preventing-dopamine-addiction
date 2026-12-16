@@ -92,19 +92,23 @@ const DOPA_STORE = (() => {
     return [...history, { ...emptyUsage(), ...last }];
   }
 
-  async function getState() {
-    const d = await chrome.storage.local.get(K.state);
-    const s = d[K.state];
+  // デモ用倍速モードの状態は別のキーに置く（デモで遊んだ分が、普段の残り時間や色あせに混ざらないように）
+  const stateKey = (demo) => demo ? K.demoState : K.state;
+  async function getState(demo = false) {
+    const key = stateKey(demo);
+    const d = await chrome.storage.local.get(key);
+    const s = d[key];
     return s && s.date === todayStr() ? { ...emptyState(), ...s } : emptyState();
   }
 
-  async function saveState(state) {
-    await chrome.storage.local.set({ [K.state]: state });
+  async function saveState(state, demo = false) {
+    await chrome.storage.local.set({ [stateKey(demo)]: state });
   }
 
-  async function resetState() {
+  // popup の「劣化をリセット」はデモ中だけ出す。消すのもデモの状態だけ（普段の制限を戻す抜け道にしない）
+  async function resetState(demo = true) {
     const s = { ...emptyState(), resetAt: Date.now() };
-    await saveState(s);
+    await saveState(s, demo);
     return s;
   }
 
@@ -174,7 +178,7 @@ const DOPA_STORE = (() => {
     return todayStr(d);
   };
 
-  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyCounters, emptyUsage, usageView, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getPastDays, getState, saveState, resetState };
+  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyCounters, emptyUsage, usageView, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getPastDays, getState, saveState, resetState, stateKey };
 })();
 
 globalThis.DOPA_STORE = DOPA_STORE;

@@ -9,7 +9,7 @@
   const { detector, overlay, ad, unlock, budgetUi } = DOPA;
 
   let settings = await S.getSettings();
-  let state = await S.getState();
+  let state = await S.getState(settings.demoMode); // デモ中はデモ用の状態を読む
   let usage = await S.getUsage(); // 今日の自由視聴時間（usage.budget）を読むため。書き込みは service worker だけ
   detector.setDisabled(settings.disabledSiteIds);
 
@@ -297,7 +297,7 @@
     lastPersist = Date.now();
     state = ensureToday(state);
     state.updatedAt = Date.now();
-    S.saveState(state).catch(() => {});
+    S.saveState(state, settings.demoMode).catch(() => {}); // 今のモードのキーに書く
   }
 
   function flush(force = false) {
@@ -421,7 +421,7 @@
       addSite(dt * scale());
       wastingRecently = true;
     } else if (wasting) {
-      if (state.degradeSec < floor()) state.degradeSec = floor(); // 自由時間が終わった瞬間に一気に色あせる
+      if (state.degradeSec < floor()) state.degradeSec = floor(); // 自由時間が終わった瞬間に、段階1まで色あせる
       const boost = Math.min(C.swipe.maxBoost, detector.swipesPerMin(C.swipe.windowSec) * C.swipe.boostPerSwipe);
       state.degradeSec += dt * scale() * (1 + boost);
       state.wasteVirtual += dt * scale();
@@ -496,14 +496,18 @@
   });
 
   // ---- 外部からの変更（popup・options） ----
-  chrome.storage.onChanged.addListener((changes, area) => {
+  chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== "local") return;
+    let modeChanged = false;
     if (changes[K.settings]) {
       const next = { ...C.defaultSettings, ...changes[K.settings].newValue };
       if (!!next.demoMode !== !!settings.demoMode) {
         // 切り替える前の分を、切り替える前のモードの記録として送りきる
         endSession("demoToggled");
         flush(true);
+        // 切り替える前の状態を、切り替える前のモードのキーに保存しておく
+        await S.saveState(state, settings.demoMode);
+        modeChanged = true;
       }
       settings = next;
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
@@ -511,11 +515,18 @@
       if (!settings.enabled || detector.disabledHere()) endSession("disabled");
     }
     if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
-    const st = changes[K.state]?.newValue;
+    const st = changes[S.stateKey(settings.demoMode)]?.newValue; // 今のモードの状態だけを見る
     if (st && st.resetAt !== state.resetAt) {
       state = { ...st };
       ad.close();
       resumeVideos();
+    }
+    if (modeChanged) {
+      // 切り替えた先のモードの状態に入れ替える（デモをオフにしたら、デモ前の普段の状態に戻る）
+      state = recover(await S.getState(settings.demoMode));
+      ad.close();
+      resumeVideos();
+      lastTick = Date.now();
     }
   });
 
@@ -527,7 +538,7 @@
       flush(true);
     } else {
       // 他のタブが進めた劣化を引き継いでから、離れていた時間ぶん回復
-      state = recover(await S.getState());
+      state = recover(await S.getState(settings.demoMode));
       lastTick = Date.now();
     }
   });
