@@ -5,7 +5,7 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "0.6.0-budget-log",
+  codeVersion: "1.0.0-test1",
   // 監視対象。kind によって判定の初期値が変わる
   //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルを AI でまとめて判定する
   //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
@@ -122,6 +122,7 @@ const DOPA_CONFIG = {
   historyKeepDays: 365, // 1日ごとの集計を何日分残すか
   eventsPerDay: 300, // 1日に残すイベント（広告が出た・閉じた など）の数
   sessionsPerDay: 300, // 1日に残す視聴の記録の数
+  sessionMinSec: 3, // これより短い視聴は記録しない（タブを切り替えた拍子に一瞬表示されただけ、など）
   sessionGapSec: 15, // 暇つぶし動画から何秒離れたら「1回の視聴が終わった」とみなすか
 
   // 5秒オンボーディングで選ぶ目標。選ぶと学習先・学習キーワード・反実仮想の単位がまとめて決まる

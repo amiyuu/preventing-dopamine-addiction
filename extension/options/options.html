@@ -128,10 +128,6 @@
         <!-- form="form" で、#form の外にあっても #form の項目として扱う（押したらすぐ保存） -->
         <div class="card toggles">
           <label class="check">
-            <input type="checkbox" name="demoMode" form="form" />
-            デモ用倍速モード（劣化・回復が速くなります）
-          </label>
-          <label class="check">
             <input type="checkbox" name="enabled" form="form" />
             Dopa Guard を有効にする
           </label>
@@ -180,6 +176,16 @@
               <textarea name="context" rows="4" placeholder="ChatGPT / Gemini に「私の目標と過去の頑張りを200字で要約して」と頼んだ結果を貼り付け"></textarea>
               <small>貼り付けた文章は AI 連携をオンにしたときだけ、選んだ AI に送られます。</small>
             </label>
+          </details>
+
+          <!-- 発表用。友人に試してもらう間に触られないよう、詳しい設定の中にしまう -->
+          <details>
+            <summary>発表用</summary>
+            <label class="check">
+              <input type="checkbox" name="demoMode" />
+              デモ用倍速モード（劣化・回復が速くなります）
+            </label>
+            <small>試してもらっている間はオフのままにしてください。オンの間は、記録の一部が正しく取れません。</small>
           </details>
 
           <details>
