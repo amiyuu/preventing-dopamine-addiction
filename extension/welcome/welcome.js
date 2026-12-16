@@ -28,43 +28,53 @@
   list.addEventListener("click", (e) => {
     const btn = e.target.closest(".goal");
     if (!btn) return;
-    if (btn.dataset.id === "other") {
-      $("#other-form").hidden = false;
-      $("#other-goal").focus();
+    const preset = C.goalPresets.find((p) => p.id === btn.dataset.id);
+    // ask がある目標（資格・試験／その他）は、一言だけ入力してもらってから保存する
+    if (preset?.ask) {
+      askingId = preset.id;
+      $("#ask-text").placeholder = preset.ask;
+      $("#ask-text").value = "";
+      $("#ask-form").hidden = false;
+      $("#ask-text").focus();
       return;
     }
     choose(btn.dataset.id);
   });
 
-  $("#other-form").addEventListener("submit", (e) => {
+  let askingId = null; // いま入力欄を出している目標の id
+  $("#ask-form").addEventListener("submit", (e) => {
     e.preventDefault();
-    const text = $("#other-goal").value.trim();
-    if (text) choose("other", text);
+    const text = $("#ask-text").value.trim();
+    if (text && askingId) choose(askingId, text);
   });
+
+  // 入力された言葉を埋め込んだ Google 検索の URL を作る（例：「基本情報」→ 基本情報 過去問 の検索結果）
+  function searchUrl(template, text) {
+    const q = template.replace("{q}", () => text);
+    return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+  }
 
   // ---- 選んだ目標を保存する ----
   async function choose(id, customGoal = "") {
     const preset = C.goalPresets.find((p) => p.id === id);
     if (!preset) return;
     const goal = customGoal || preset.label;
-    await S.saveSettings({
-      goalId: preset.id,
-      goal,
-      studyUrl: preset.studyUrl,
-      studyKeywords: preset.studyKeywords,
-      onboarded: true
-    });
-    showDone(goal, preset);
+    // searchTemplate がある目標は検索 URL、ない目標は決まった URL
+    const studyUrl = preset.searchTemplate ? searchUrl(preset.searchTemplate, customGoal) : preset.studyUrl;
+    // 入力した言葉（例：基本情報）も、動画タイトルに含まれていたら学習扱いにする
+    const studyKeywords = [preset.studyKeywords, customGoal].filter(Boolean).join(", ");
+    await S.saveSettings({ goalId: preset.id, goal, studyUrl, studyKeywords, onboarded: true });
+    showDone(goal, preset, studyUrl);
   }
 
-  function showDone(goal, preset) {
+  function showDone(goal, preset, studyUrl) {
     $("#step-pick").hidden = true;
     $("#step-done").hidden = false;
     $("#done-title").textContent = `「${goal}」を応援します`;
     $("#done-budget").textContent = `1日${budget}分までは、いつも通り見られます。`;
-    $("#done-url").textContent = preset.studyUrl
-      ? `広告の「行く」を押すと、${new URL(preset.studyUrl).hostname} が開きます。`
-      : "広告の「行く」で開くページは、詳しい設定で決められます。";
+    $("#done-url").textContent = preset.searchTemplate
+      ? `広告の「行く」を押すと、「${preset.searchTemplate.replace("{q}", () => goal)}」の検索結果が開きます。`
+      : `広告の「行く」を押すと、${new URL(studyUrl).hostname} が開きます。`;
   }
 
   $("#btn-close").addEventListener("click", () => window.close());
