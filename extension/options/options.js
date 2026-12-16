@@ -337,6 +337,25 @@
   }
 
   // 1日分の集計から、書き出してよい項目だけを取り出す（目標・タイトル・AI の文章は入れない）
+  // その日の自由視聴時間の記録（mihira さんの budget.js が残す usage.budget を読むだけ）
+  //   デモ用倍速モードで決めた時間は効果検証に使わないので外す
+  const pickBudget = (budget) => {
+    const r = S.budgetSummary(budget, false);
+    return {
+      firstMin: r.setMins[0] ?? null, // その日最初に決めた時間（決めなかった日は null）
+      finalMin: budget?.min ?? null, // その日の終わりに有効だった時間
+      opens: r.opens, // サイトを新しく開いた回数
+      upCount: r.watching.upCount + r.reopen.upCount, // 時間を延ばした回数
+      upMin: r.watching.upMin + r.reopen.upMin, // 延ばした分の合計
+      downCount: r.watching.downCount + r.reopen.downCount, // 時間を縮めた回数
+      downMin: r.watching.downMin + r.reopen.downMin,
+      netMin: r.netMin, // 最初に決めた時間からの増減の合計
+      // JSON 用の細かい記録。サイト名と時間だけで、個人を特定する情報は入らない
+      log: (budget?.log || []).filter((e) => !e.demo).map(({ at, type, site, from, to, usedSec }) => ({ at, type, site, from, to, usedSec }))
+    };
+  };
+  const BUDGET_COLS = ["firstMin", "finalMin", "opens", "upCount", "upMin", "downCount", "downMin", "netMin"];
+
   const pickDay = (u) => ({
     date: u.date,
     wasteSec: u.wasteSec || 0,
@@ -348,7 +367,8 @@
     stepsDone: (u.stepsDone || []).length,
     bySite: u.bySite || {},
     hourly: u.hourly || Array(24).fill(0),
-    formats: u.formats || {}
+    formats: u.formats || {},
+    budget: pickBudget(u.budget)
   });
 
   async function buildExport() {
@@ -368,9 +388,10 @@
     const sites = [...new Set(data.days.flatMap((d) => Object.keys(d.bySite)))];
     const hours = Array.from({ length: 24 }, (_, h) => h);
     const min = (sec) => Math.round(((sec || 0) / 60) * 10) / 10; // 秒 → 分（小数1桁）
-    const header = ["participantId", "date", "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone", ...sites.map((k) => `site_${k}_min`), ...hours.map((h) => `h${h}_min`)];
+    const header = ["participantId", "date", "wasteMin", "studyMin", "invested", "adShown", "adDismissed", "unlocks", "stepsDone", ...BUDGET_COLS.map((k) => `budget_${k}`), ...sites.map((k) => `site_${k}_min`), ...hours.map((h) => `h${h}_min`)];
     const rows = data.days.map((d) => [
       data.participantId, d.date, min(d.wasteSec), min(d.studySec), d.invested, d.adShown, d.adDismissed, d.unlocks, d.stepsDone,
+      ...BUDGET_COLS.map((k) => d.budget[k]),
       ...sites.map((k) => min(d.bySite[k])),
       ...hours.map((h) => min(d.hourly[h]))
     ]);
