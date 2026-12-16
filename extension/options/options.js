@@ -369,7 +369,7 @@
     formats: u.formats || {},
     budget: pickBudget(u.budget),
     // その日のイベント。detail には広告の形と語り手（future / past / over）しか入らない
-    events: /* ___③___ */
+    events: (u.events || []).map(({ at, type, detail }) => ({ at, type, detail }))
   });
 
   async function buildExport() {
@@ -379,7 +379,7 @@
       exportedAt: new Date().toISOString(),
       codeVersion: C.codeVersion,
       settings: {
-        goalId: /* ___④___ */, // 選んだ目標カード（english / exam など）。目標の文字そのものは入れない
+        goalId: settings.goalId, // 選んだ目標カード（english / exam など）。目標の文字そのものは入れない
         dailyBudgetMin: S.configuredBudgetMin(settings),
         demoMode: !!settings.demoMode,
         enabled: settings.enabled !== false

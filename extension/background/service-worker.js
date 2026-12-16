@@ -44,11 +44,11 @@ async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
-  // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す（②は2か所とも同じ）
-  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, /* ___②___ */ } = usage;
-  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, /* ___②___ */ });
+  // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す
+  const { date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events } = usage;
+  history.push({ date, wasteSec, studySec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events });
   // 古い日から消す。何日分残すかは config.js で決める
-  await chrome.storage.local.set({ [K.history]: history.slice(/* ___①___ */) });
+  await chrome.storage.local.set({ [K.history]: history.slice(-C.historyKeepDays) });
 }
 
 function pushEvent(usage, type, detail) {
