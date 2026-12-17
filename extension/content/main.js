@@ -161,7 +161,6 @@
     copy: copy(),
     wasteText: wasteText(),
     receipt: receipt(),
-    videoRect: detector.activeVideo()?.getBoundingClientRect() || null
     videoRect: detector.activeVideo()?.getBoundingClientRect() || null,
     // 今の色あせの段階（0〜3）。広告の絵の段階を決めるのに使う
     level: overlay.params(state.degradeSec).level,
@@ -402,6 +401,8 @@
     if (!DOPA.alive()) {
       clearInterval(timer);
       ad.close();
+      resumeVideos(); // 重い広告で止めていた動画を再生に戻す
+      unlock.hide();
       closeBudgetUi();
       overlay.clear();
       return;
@@ -430,6 +431,7 @@
     if (!settings.enabled || detector.disabledHere()) {
       // 無効のとき・popup で監視を外したサイトでは何もしない（数えず、劣化もしない）
       ad.close();
+      resumeVideos(); // 重い広告で止めていた動画を再生に戻す
       overlay.clear();
       unlock.hide();
       closeBudgetUi();
@@ -578,6 +580,7 @@
   });
 
   document.addEventListener("visibilitychange", async () => {
+    if (!DOPA.alive()) return; // 拡張機能を↻したあとの古いタブでは、保存データを読めない
     if (document.visibilityState === "hidden") {
       if (wasWasting) sendEvent("leftTab");
       endSession("leftTab"); // 別のタブ・アプリへ移った（タブを閉じたときもここを通る）
