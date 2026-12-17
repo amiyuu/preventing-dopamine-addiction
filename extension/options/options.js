@@ -153,13 +153,23 @@
     // 未来予想図：投資（学習・移動）が多いほど理想の絵が鮮やかになる
     const investMin = usage.invested * 15 + usage.studySec / 60 + usage.stepsDone.length * 10;
     const wasteMin = usage.wasteSec / 60;
-    const ratio = (investMin + 1) / (investMin + wasteMin + 2);
-    $("#img-ideal").style.filter = `saturate(${(0.3 + ratio * 0.9).toFixed(2)})`;
-    // 投資が半分を超えたら理想の絵だけ。下回るほど「見すぎた未来」が濃く重なる
-    $("#img-over").style.opacity = ratio >= 0.5 ? "0" : Math.min(1, (0.5 - ratio) * 2.5).toFixed(2);
-    const caption =
-      ratio > 0.75 ? "理想の未来に、着実に近づいています。" : ratio > 0.5 ? "理想の未来が、少しずつ見えてきました。" : ratio > 0.3 ? "未来の自分が、少し霞んでいます。" : "未来の自分が、画面の向こうに消えかけています。";
-    $("#future-caption").textContent = caption;
+    // 絵を悪くするのは、自分で決めた自由視聴時間を超えて見た分だけ（予算内で見るのは本人が決めたこと）
+    const overMin = Math.max(0, usage.wasteSec / 60 - S.budgetMin(settings, usage));
+    // 足す数を大きくして、数分の差では絵が大きく動かないようにする（15分ぶん積み上がるまでは真ん中寄り）
+    const SMOOTH = 15;
+    const ratio = (investMin + SMOOTH) / (investMin + overMin + SMOOTH * 2);
+    // 5段階の絵から1枚選ぶ。何もしていない日は ratio が 0.5 になり、真ん中の 3 になる
+    //   0.75 より大きい → 1、0.55 より大きい → 2、0.45 以上 → 3、0.3 以上 → 4、それ以外 → 5
+    const stage = ratio > 0.75 ? 1 : ratio > 0.55 ? 2 : ratio >= 0.45 ? 3 : ratio >= 0.3 ? 4 : 5;
+    $("#img-future").src = `../assets/stage-${stage}.jpg`;
+    const CAPTIONS = {
+      1: "理想の未来に、着実に近づいています。",
+      2: "理想の未来が、少しずつ見えてきました。",
+      3: "未来はまだ、どちらにも転がります。",
+      4: "未来の自分が、少し霞んでいます。",
+      5: "未来の自分が、画面の向こうに消えかけています。"
+    };
+    $("#future-caption").textContent = CAPTIONS[stage];
     $("#future-detail").textContent = `今日：未来への投資 ${Math.round(investMin)}分相当 ／ 暇つぶし ${Math.round(wasteMin)}分`;
 
     // 時間帯分析（過去の日も合算。デモの分は今日しか残していないので、デモ中は今日だけ）
