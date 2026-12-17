@@ -140,11 +140,16 @@
     goal: settings.goal,
     copy: copy(),
     wasteText: wasteText(),
-    videoRect: detector.activeVideo()?.getBoundingClientRect() || null
+    videoRect: detector.activeVideo()?.getBoundingClientRect() || null,
+    // 今の色あせの段階（0〜3）。広告の絵の段階を決めるのに使う
+    level: overlay.params(state.degradeSec).level,
+    // 今日「学習へ行く」を選んだ回数。デモ中はデモの分を数える
+    invested: S.usageView(usage, settings.demoMode).invested
   });
   // デモ中の分は service worker が普段の集計と分けるので、どちらなのかを必ず付けて送る
   const sendEvent = (event, detail) => DOPA.send({ type: "event", event, detail, demo: !!settings.demoMode });
-  const detailOf = (info) => ({ format: info.format, persona: info.persona });
+  // どの段階の絵を見せたかも残す（あとで「どの絵だと学習へ行きやすいか」を比べられるように）
+  const detailOf = (info) => ({ format: info.format, persona: info.persona, stage: info.stage });
 
   // 重い広告（限界ライン）：動画を止めて選ばせる
   function openAd(format) {

@@ -27,7 +27,7 @@
       root.innerHTML = `
         ${styleTag}
         <div class="layer"></div>
-        <img class="ghost" alt="" src="${DOPA.asset("assets/overwatched-future.svg")}">
+        <img class="ghost" alt="" src="${DOPA.asset("assets/stage-4.jpg")}">
         <div class="msg"></div>
         <div class="slot"></div>`;
       layer = root.querySelector(".layer");
