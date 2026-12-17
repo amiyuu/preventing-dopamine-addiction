@@ -23,11 +23,17 @@
   const HEAVY = Object.keys(C.adFormats).filter((k) => C.adFormats[k].heavy);
   const LIGHT = Object.keys(C.adFormats).filter((k) => !C.adFormats[k].heavy);
   const PERSONAS = ["future", "past", "over"];
-  const IMG = {
-    future: { src: "assets/ideal-future.svg", cls: "" },
-    past: { src: "assets/ideal-future.svg", cls: "sepia" },
-    over: { src: "assets/overwatched-future.svg", cls: "" }
+  // 未来の絵は5段階。1 がいちばんいい未来、5 がいちばん悪い未来（assets/stage-1.jpg 〜 stage-5.jpg）
+  // 語り手ごとに使う段階を決め、見すぎるほど（色あせの段階が進むほど）右へずれていく
+  //                    段階1   段階2   段階3（と限界ライン）
+  const STAGES = {
+    future: [1, 2, 3], // 理想の未来は、見るほど小さくなっていく
+    past: [1, 2, 3], //   過去のあなたは、同じ絵をセピアにして見せる
+    over: [4, 4, 5] //    見すぎた未来は、最後に底まで落ちる
   };
+  const stageSrc = (n) => `assets/stage-${n}.jpg`;
+  // 色あせの段階（0〜3）を、STAGES の列（0〜2）に直す。段階0（デモで出したとき）は 0 列目に入れる
+  const depthOf = (level) => Math.max(0, Math.min(level - 1, 2));
   const SPEAKER = { future: "未来のあなた", past: "過去のあなた", over: "1年後のあなた" };
 
   const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -45,7 +51,8 @@
     t.innerHTML = html.trim();
     return t.content.firstElementChild;
   };
-  const img = (persona, extra = "") => `<img class="${IMG[persona].cls} ${extra}" src="${asset(IMG[persona].src)}" alt="">`;
+  // ctx.stage は show() が決めた段階（1〜5）
+  const img = (ctx, extra = "") => `<img class="${ctx.persona === "past" ? "sepia" : ""} ${extra}" src="${asset(stageSrc(ctx.stage))}" alt="">`;
 
   let current = null; // { heavy, finish }
   const last = { heavy: null, light: null, persona: null };
@@ -111,7 +118,7 @@
     interstitial(ctx, api) {
       const el = blocker(
         h(`<div class="ad-backdrop"><div class="ad" role="dialog" aria-modal="true" aria-label="${esc(SPEAKER[ctx.persona])}からのお知らせ">
-          <div class="ad-media">${img(ctx.persona)}</div>
+          <div class="ad-media">${img(ctx)}</div>
           <div class="ad-body">
             <span class="ad-badge">スポンサー · ${esc(SPEAKER[ctx.persona])}</span>
             <h2>${esc(ctx.p.title)}</h2>
@@ -133,7 +140,7 @@
       const box = r && r.width > 200 ? r : { left: (innerWidth - 640) / 2, top: (innerHeight - 360) / 2, width: 640, height: 360 };
       const el = blocker(
         h(`<div class="ad-blocker"><div class="preroll">
-          ${img(ctx.persona, "preroll-bg")}
+          ${img(ctx, "preroll-bg")}
           <div class="preroll-shade"></div>
           <div class="preroll-label">広告 · <span class="sec">0:05</span> ／ ${esc(SPEAKER[ctx.persona])}</div>
           <div class="preroll-copy"><h2>${esc(ctx.p.title)}</h2><p>${esc(ctx.p.body)}</p></div>
@@ -165,7 +172,7 @@
     shuffle(ctx, api) {
       const el = blocker(
         h(`<div class="ad-backdrop"><div class="ad shuffle" role="dialog" aria-modal="true">
-          <div class="shuffle-head">${img(ctx.persona, "shuffle-thumb")}<div>
+          <div class="shuffle-head">${img(ctx, "shuffle-thumb")}<div>
             <span class="ad-badge">PR · ${esc(SPEAKER[ctx.persona])}</span>
             <h2>${esc(ctx.p.title)}</h2></div></div>
           <p>${esc(ctx.p.body)}</p>
@@ -241,7 +248,7 @@
     // 画面下からせり上がるバナー（×が極小）
     banner(ctx, api) {
       const el = h(`<div class="banner" role="complementary">
-        ${img(ctx.persona, "banner-thumb")}
+        ${img(ctx, "banner-thumb")}
         <div class="banner-text"><span class="ad-badge">広告</span><strong>${esc(ctx.nudge)}</strong><small>${esc(SPEAKER[ctx.persona])} · ${esc(ctx.goal || "")}</small></div>
         <button class="banner-cta" type="button">行く</button>
       </div>`);
@@ -265,7 +272,7 @@
     // チャットウィジェット風
     chat(ctx, api) {
       const el = h(`<div class="chat" role="status">
-        <div class="chat-head">${img(ctx.persona, "chat-avatar")}<div><b>${esc(SPEAKER[ctx.persona])}</b><small>オンライン</small></div></div>
+        <div class="chat-head">${img(ctx, "chat-avatar")}<div><b>${esc(SPEAKER[ctx.persona])}</b><small>オンライン</small></div></div>
         <div class="chat-log"><div class="bubble typing"><i></i><i></i><i></i></div></div>
         <div class="chat-replies" hidden>
           <button class="chat-go" type="button">やる：${esc(ctx.step.text)}</button>
@@ -285,8 +292,8 @@
   };
 
   // ---- 表示 ----
-  // ctx: { goal, copy, wasteText, videoRect }
-  // 戻り値: { format, persona } / 表示できなければ null
+  // ctx: { goal, copy, wasteText, videoRect, level }
+  // 戻り値: { format, persona, stage } / 表示できなければ null
   // format を指定するとそのフォーマットで出す（デモ・テスト用）
   function show({ heavy, format: forced, ctx, onGo, onDismiss, onIgnore }) {
     if (forced && FORMATS[forced]) heavy = C.adFormats[forced].heavy;
@@ -296,6 +303,7 @@
     }
     const format = forced && FORMATS[forced] ? forced : pickNot(heavy ? HEAVY : LIGHT, heavy ? last.heavy : last.light);
     const persona = pickNot(PERSONAS, last.persona);
+    const stage = STAGES[persona][depthOf(ctx.level)];
     last[heavy ? "heavy" : "light"] = format;
     last.persona = persona;
 
@@ -303,6 +311,7 @@
     const full = {
       ...ctx,
       persona,
+      stage,
       p: copy.personas[persona],
       nudge: rand(copy.nudges),
       dismissLabel: rand(copy.dismissLabels),
@@ -319,7 +328,7 @@
       setTimeout(() => el.remove(), heavy ? 0 : 300);
       if (current?.finish === finish) current = null;
     };
-    const info = { format, persona, heavy, step: full.step };
+    const info = { format, persona, stage, heavy, step: full.step };
     const api = {
       go: () => (finish(), onGo?.(info)),
       dismiss: () => (finish(), onDismiss?.(info)),
