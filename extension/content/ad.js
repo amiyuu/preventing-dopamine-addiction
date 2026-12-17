@@ -8,6 +8,7 @@
 //     shuffle      … 「行く／見続ける」ボタンの位置が毎回変わる
 //     cookie       … Cookie 同意バナー風（あなたの「時間」を使用します）
 //     lottery      … 当選おめでとう風
+//     receipt      … 時間の明細書（レシート風。今日と累計の視聴をお金に換算）
 //   light   : 劣化の途中で出る。動画は止めず、放っておくと消える
 //     banner … 画面下からせり上がるバナー（×が極小）
 //     toast  … プッシュ通知風
@@ -115,6 +116,12 @@
   }
 
   const ctaLabel = (ctx) => (Math.random() < 0.5 ? "動画を閉じて、この未来へ行く" : `「${ctx.step.text}」へ行く（${ctx.step.minutes}分）`);
+
+  // 明細書の数字の書き方：1時間以上は「13時間19分」、それより短ければ「12分36秒」
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const fmtTime = (sec) =>
+    sec >= 3600 ? `${Math.floor(sec / 3600).toLocaleString()}時間${pad2(Math.floor((sec % 3600) / 60))}分` : `${Math.floor(sec / 60)}分${pad2(sec % 60)}秒`;
+  const fmtYen = (yen) => `¥${yen.toLocaleString()}`;
 
   // ---- フォーマット ----
   const FORMATS = {
@@ -249,6 +256,53 @@
       return el;
     },
 
+    // 時間の明細書（レシート風）：今日と累計の視聴を、時給でお金に換算して並べる。見続けるは2秒後に出現
+    receipt(ctx, api) {
+      const r = ctx.receipt;
+      const row = (label, value, cls = "") => `<div class="receipt-row ${cls}"><span>${esc(label)}</span><span>${esc(value)}</span></div>`;
+      const lines = r.lines
+        .map((l) => row(l.count ? `${l.label} ${l.count}本 × 平均${Math.round(l.sec / l.count)}秒` : l.label, fmtTime(l.sec)))
+        .join("");
+      // 記録の初日は累計＝今日なので、同じ数字を2回並べない
+      const total =
+        r.days > 1
+          ? `<hr>${row(`前回までの累計${r.demo ? "（見本）" : ""}`, fmtTime(r.pastSec))}${row("今回のご利用", fmtTime(r.todaySec))}${row(`累計（記録${r.days}日間）`, fmtTime(r.totalSec), "strong")}`
+          : "";
+      const year = r.yearSec == null ? "" : `<hr>${row("このペースで1年", `約${Math.round(r.yearSec / 3600).toLocaleString()}時間`)}${row("", `約${fmtYen(r.yearYen)}`)}`;
+      const el = blocker(
+        h(`<div class="ad-backdrop"><div class="receipt" role="dialog" aria-modal="true" aria-label="時間の明細書">
+          <div class="receipt-paper">
+            <h2>時間の明細書</h2>
+            <p>${new Date().toLocaleDateString("ja-JP")}　${esc(SPEAKER[ctx.persona])} 発行</p>
+            <hr>
+            ${lines}
+            ${row("本日合計", fmtTime(r.todaySec), "strong")}
+            ${row(`時給${r.wage.toLocaleString()}円で換算`, fmtYen(r.todayYen))}
+            ${total}
+            ${row("お支払い済みの時間", fmtYen(r.totalYen), "total")}
+            ${year}
+            <hr>
+            <p>今ここでやめれば、本日の分はこの金額で止まります。</p>
+          </div>
+          <div class="receipt-actions">
+            <button class="ad-cta" type="button">お会計する → ${esc(ctx.step.text)}（${ctx.step.minutes}分）</button>
+            <button class="receipt-stay" type="button">ツケで見続ける</button>
+          </div>
+        </div></div>`)
+      );
+      // 画面が低くて明細が入りきらないときは、紙の中だけスクロールできるようにする
+      const paper = el.querySelector(".receipt-paper");
+      for (const type of ["wheel", "touchmove"]) {
+        paper.addEventListener(type, (e) => paper.scrollHeight > paper.clientHeight && e.stopPropagation(), { passive: true });
+      }
+      const stay = el.querySelector(".receipt-stay");
+      stay.style.visibility = "hidden";
+      api.timeout(() => (stay.style.visibility = "visible"), 2000);
+      stay.addEventListener("click", api.dismiss);
+      el.querySelector(".ad-cta").addEventListener("click", api.go);
+      return el;
+    },
+
     // 画面下からせり上がるバナー（×が極小）
     banner(ctx, api) {
       const el = h(`<div class="banner" role="complementary">
@@ -296,6 +350,8 @@
   };
 
   // ---- 表示 ----
+  // ctx: { goal, copy, wasteText, receipt, videoRect }
+  // 戻り値: { format, persona } / 表示できなければ null
   // ctx: { goal, copy, wasteText, videoRect, level, invested }
   // 戻り値: { format, persona, stage } / 表示できなければ null
   // format を指定するとそのフォーマットで出す（デモ・テスト用）

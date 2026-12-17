@@ -11,6 +11,8 @@
   let settings = await S.getSettings();
   let state = await S.getState(settings.demoMode); // デモ中はデモ用の状態を読む
   let usage = await S.getUsage(); // 今日の自由視聴時間（usage.budget）を読むため。書き込みは service worker だけ
+  // 昨日までの累計（時間の明細書に出す）。履歴は日をまたいだときしか変わらないので、合計だけ覚えておく
+  let past = S.pastTotal(await S.getPastDays());
   detector.setDisabled(settings.disabledSiteIds);
 
   const scale = () => (settings.demoMode ? C.demoScale : 1);
@@ -136,10 +138,30 @@
     pausedByAd = [];
   }
 
+  // 時間の明細書（レシート風の広告）に出す数字
+  function receipt() {
+    const demo = !!settings.demoMode;
+    const today = usage.date === S.todayStr() ? S.usageView(usage, demo) : S.emptyCounters();
+    // まだ service worker に送っていない分（最大10秒）も足す
+    const add = (a, b) => {
+      const sum = { ...a };
+      for (const [id, n] of Object.entries(b)) sum[id] = (sum[id] || 0) + n;
+      return sum;
+    };
+    const counts = {
+      wasteSec: today.wasteSec + pending.waste,
+      bySite: add(today.bySite, pending.sites),
+      views: add(today.views, pending.views)
+    };
+    return { ...S.receiptData(counts, demo ? C.receipt.demoPast : past, settings.hourlyWage), demo };
+  }
+
   const adCtx = () => ({
     goal: settings.goal,
     copy: copy(),
     wasteText: wasteText(),
+    receipt: receipt(),
+    videoRect: detector.activeVideo()?.getBoundingClientRect() || null
     videoRect: detector.activeVideo()?.getBoundingClientRect() || null,
     // 今の色あせの段階（0〜3）。広告の絵の段階を決めるのに使う
     level: overlay.params(state.degradeSec).level,
@@ -289,7 +311,15 @@
 
   // ---- 保存・送信 ----
   // unsure：保留（学習か暇つぶしか決められない）と判定待ちの動画を再生していた秒数。制限には使わず、記録だけする
-  const pending = { waste: 0, study: 0, unsure: 0, sites: {} };
+  // views：見た本数。URL が1本ずつ変わる Shorts だけ数える（TikTok は URL が変わらない画面があり、正しく数えられない）
+  const pending = { waste: 0, study: 0, unsure: 0, sites: {}, views: {} };
+  let countedPath = ""; // 最後に1本と数えた Shorts。広告で止まったあとの再開などで二重に数えないため
+  function countView() {
+    if (location.pathname === countedPath) return;
+    countedPath = location.pathname;
+    const id = detector.target()?.id;
+    if (id) pending.views[id] = (pending.views[id] || 0) + 1;
+  }
   const addSite = (sec) => {
     const id = detector.target()?.id;
     if (id) pending.sites[id] = (pending.sites[id] || 0) + sec;
@@ -310,11 +340,12 @@
     if (!force && Date.now() - lastFlush < 10000) return;
     lastFlush = Date.now();
     if (pending.waste > 0 || pending.study > 0 || pending.unsure > 0) {
-      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, unsure: pending.unsure, sites: pending.sites, hour: new Date().getHours(), demo: !!settings.demoMode });
+      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, unsure: pending.unsure, sites: pending.sites, views: pending.views, hour: new Date().getHours(), demo: !!settings.demoMode });
       pending.waste = 0;
       pending.study = 0;
       pending.unsure = 0;
       pending.sites = {};
+      pending.views = {};
     }
     if (wastingRecently) DOPA.send({ type: "heartbeat" });
     wastingRecently = false;
@@ -423,6 +454,8 @@
     const label = effectiveLabel(kind);
     const wasting = playing && label === "waste" && !ad.isBlocking();
 
+    if (wasting && kind === "shorts") countView();
+
     if (wasting && !overBudget()) {
       // 自由視聴時間内：普通に見られる（消費量だけ数える）
       state.wasteVirtual += dt * scale();
@@ -520,6 +553,7 @@
         // 裏のタブは古い状態を持っているので書かない（隠れたときに保存済み）
         if (document.visibilityState === "visible") await S.saveState(state, settings.demoMode);
         modeChanged = true;
+        countedPath = ""; // 切り替えた先の記録でも、今の動画を1本目として数える
       }
       settings = next;
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
@@ -527,6 +561,7 @@
       if (!settings.enabled || detector.disabledHere()) endSession("disabled");
     }
     if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
+    if (changes[K.history]) past = S.pastTotal(changes[K.history].newValue || []);
     const st = changes[S.stateKey(settings.demoMode)]?.newValue; // 今のモードの状態だけを見る
     if (st && st.resetAt !== state.resetAt) {
       state = { ...st };

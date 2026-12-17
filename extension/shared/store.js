@@ -21,6 +21,7 @@ const DOPA_STORE = (() => {
     unlocks: 0, // 解除の儀式（深呼吸して元に戻す）をした回数
     hourly: Array(24).fill(0), // 時間帯ごとの暇つぶし秒数
     bySite: {}, // サイトごとの暇つぶし秒数 { "youtube-shorts": 120, "tiktok": 30 }
+    views: {}, // 見た本数 { "youtube-shorts": 42 }。1本ずつ URL が変わる Shorts だけ数える
     formats: {}, // 広告フォーマットごとの { shown, go, dismissed, ignored }
     stepsDone: [], // 今日達成した「小さな一歩」の文言
     events: [] // { at, type, detail }
@@ -173,13 +174,54 @@ const DOPA_STORE = (() => {
     return Math.min(C.adAfterSec, C.overFloorBaseSec + over * C.overFloorRatio);
   }
 
+  // 今日より前の累計。days は最初に記録した日から昨日までの日数（見なかった日も含めるので、1日あたりを多く見積もらない）
+  function pastTotal(pastDays) {
+    const days = pastDays.filter((d) => d?.date && d.date < todayStr());
+    if (!days.length) return { days: 0, wasteSec: 0 };
+    const first = days.map((d) => d.date).sort()[0];
+    const at = (s) => {
+      const [y, m, d] = s.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    };
+    return {
+      days: Math.round((at(todayStr()) - at(first)) / 86400000),
+      wasteSec: days.reduce((sum, d) => sum + (Number(d.wasteSec) || 0), 0)
+    };
+  }
+
+  // 時間の明細書（レシート風の広告）に載せる数字。counts は今日の { wasteSec, bySite, views }、past は pastTotal の結果
+  // 明細の足し算が合うように、1行ずつ秒に丸めてから合計する
+  function receiptData(counts, past, hourlyWage) {
+    const lines = [];
+    for (const t of C.targets) {
+      const sec = Math.round(counts.bySite?.[t.id] || 0);
+      if (sec > 0) lines.push({ label: t.label, sec, count: counts.views?.[t.id] || 0 });
+    }
+    const listed = lines.reduce((sum, l) => sum + l.sec, 0);
+    const rest = Math.round(counts.wasteSec || 0) - listed;
+    if (rest > C.targets.length) lines.push({ label: "その他", sec: rest, count: 0 }); // サイト別に数える前の版の分（丸めのずれは無視）
+    const todaySec = lines.reduce((sum, l) => sum + l.sec, 0);
+    const pastSec = Math.round(past.wasteSec);
+    const totalSec = pastSec + todaySec;
+    const days = past.days + 1; // 今日を含む
+    const wage = Number(hourlyWage) > 0 ? Number(hourlyWage) : C.defaultSettings.hourlyWage;
+    const yen = (sec) => Math.round((sec / 3600) * wage);
+    const yearSec = days >= C.receipt.projectionMinDays ? (totalSec / days) * 365 : null;
+    return {
+      lines, wage, days, todaySec, pastSec, totalSec, yearSec,
+      todayYen: yen(todaySec),
+      totalYen: yen(totalSec),
+      yearYen: yearSec == null ? null : yen(yearSec)
+    };
+  }
+
   const tomorrowStr = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
     return todayStr(d);
   };
 
-  return { budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyCounters, emptyUsage, usageView, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getPastDays, getState, saveState, resetState, stateKey };
+  return { pastTotal, receiptData, budgetMin, budgetSummary, siteGroup, configuredBudgetMin, degradeFloor, tomorrowStr, todayStr, emptyCounters, emptyUsage, usageView, emptyState, getSettings, saveSettings, getUsage, getRawUsage, getHistory, getPastDays, getState, saveState, resetState, stateKey };
 })();
 
 globalThis.DOPA_STORE = DOPA_STORE;

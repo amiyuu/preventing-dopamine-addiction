@@ -204,6 +204,29 @@
 .lottery-prize { background: #fff3c4; border: 2px dashed #f5c542; border-radius: 10px; padding: 10px 14px; font-weight: 700; font-size: 15px; }
 .lottery-limit { font-size: 11px !important; color: #999 !important; }
 
+/* ---- 時間の明細書（レシート風） ---- */
+.receipt {
+  width: min(92vw, 380px); max-height: 94vh; display: flex; flex-direction: column; gap: 12px;
+  animation: receipt-print 1.2s ease-out;
+}
+@keyframes receipt-print { from { transform: translateY(100vh); } to { transform: translateY(0); } }
+/* 下端のギザギザは、紙を切り取った形に見せるためのマスク */
+.receipt-paper {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 22px 20px 26px; background: #fffef9; color: #222;
+  -webkit-mask: conic-gradient(from -45deg at 50% calc(100% - 1px), #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at 50% calc(100% - 1px), #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+}
+.receipt-paper h2 { margin: 0; font-size: 20px; text-align: center; letter-spacing: 0.2em; }
+.receipt-paper p { margin: 0; font-size: 12px; line-height: 1.6; text-align: center; color: #555; }
+.receipt-paper hr { margin: 10px 0; border: 0; border-top: 1px dashed #999; }
+.receipt-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 1.9; font-variant-numeric: tabular-nums; }
+.receipt-row span:last-child { flex: none; }
+.receipt-row.strong { font-weight: 700; }
+.receipt-row.total { font-size: 18px; font-weight: 800; color: #b3261e; }
+.receipt-actions { flex: none; display: flex; flex-direction: column; gap: 8px; }
+.receipt-actions .ad-cta { margin: 0; font-size: 14px; text-wrap: balance; }
+.receipt-stay { border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.9); color: #444; padding: 9px 14px; font-size: 13px; cursor: pointer; }
+
 /* ---- 下から出るバナー ---- */
 .banner {
   position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(96vw, 520px);
