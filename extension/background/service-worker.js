@@ -185,7 +185,12 @@ const handlers = {
   async event(msg) {
     const type = String(msg.event);
     const d = msg.detail && typeof msg.detail === "object" ? msg.detail : {};
-    const detail = { format: C.adFormats[d.format] ? d.format : null, persona: ["future", "past", "over"].includes(d.persona) ? d.persona : null };
+    const detail = {
+      format: C.adFormats[d.format] ? d.format : null,
+      persona: ["future", "past", "over"].includes(d.persona) ? d.persona : null,
+      // 絵の段階は 1〜5 の整数だけ受け取る（それ以外は null）
+      stage: Number.isInteger(d.stage) && d.stage >= 1 && d.stage <= 5 ? d.stage : null
+    };
     const stat = { adShown: "shown", nudgeShown: "shown", invested: "go", adDismissed: "dismissed", nudgeDismissed: "dismissed", nudgeIgnored: "ignored" }[type];
     await mutateUsage((usage) => {
       const u = counters(usage, msg.demo);
