@@ -161,7 +161,6 @@
     copy: copy(),
     wasteText: wasteText(),
     receipt: receipt(),
-    videoRect: detector.activeVideo()?.getBoundingClientRect() || null
     videoRect: detector.activeVideo()?.getBoundingClientRect() || null,
     // 今の色あせの段階（0〜3）。広告の絵の段階を決めるのに使う
     level: overlay.params(state.degradeSec).level,

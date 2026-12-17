@@ -350,9 +350,7 @@
   };
 
   // ---- 表示 ----
-  // ctx: { goal, copy, wasteText, receipt, videoRect }
-  // 戻り値: { format, persona } / 表示できなければ null
-  // ctx: { goal, copy, wasteText, videoRect, level, invested }
+  // ctx: { goal, copy, wasteText, receipt, videoRect, level, invested }
   // 戻り値: { format, persona, stage } / 表示できなければ null
   // format を指定するとそのフォーマットで出す（デモ・テスト用）
   function show({ heavy, format: forced, ctx, onGo, onDismiss, onIgnore }) {
