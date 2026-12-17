@@ -23,17 +23,21 @@
   const HEAVY = Object.keys(C.adFormats).filter((k) => C.adFormats[k].heavy);
   const LIGHT = Object.keys(C.adFormats).filter((k) => !C.adFormats[k].heavy);
   const PERSONAS = ["future", "past", "over"];
-  // 未来の絵は5段階。1 がいちばんいい未来、5 がいちばん悪い未来（assets/stage-1.jpg 〜 stage-5.jpg）
-  // 語り手ごとに使う段階を決め、見すぎるほど（色あせの段階が進むほど）右へずれていく
-  //                    段階1   段階2   段階3（と限界ライン）
-  const STAGES = {
-    future: [1, 2, 3], // 理想の未来は、見るほど小さくなっていく
-    past: [1, 2, 3], //   過去のあなたは、同じ絵をセピアにして見せる
-    over: [4, 4, 5] //    見すぎた未来は、最後に底まで落ちる
-  };
+  // 未来の絵は5段階（assets/stage-1.jpg 〜 stage-5.jpg）。1 がいちばんいい未来、3 がふつう、5 がいちばん悪い未来
+  // 3 から始まり、今日「学習へ行く」を選ぶほど 2→1 へ上がり、見すぎるほど（色あせが進むほど）4→5 へ落ちる
+  const START_STAGE = 3;
   const stageSrc = (n) => `assets/stage-${n}.jpg`;
-  // 色あせの段階（0〜3）を、STAGES の列（0〜2）に直す。段階0（デモで出したとき）は 0 列目に入れる
-  const depthOf = (level) => Math.max(0, Math.min(level - 1, 2));
+  function stageOf(level, invested) {
+    // 落ちる分：色あせの段階 0・1 → 0、2 → 1、3 → 2
+    const down = Math.max(0, level - 1);
+    // 上がる分：今日「学習へ行く」を選んだ回数。2回で頭打ち
+    const up = Math.min(2, invested || 0);
+    return Math.max(1, Math.min(5, START_STAGE + down - up));
+  }
+  // 語り手の言葉と絵を食い違わせない。
+  // 「理想の未来は、こんな姿ですか？」（future・past）は 3 より悪い絵を見せず、
+  // 「このまま見続けた、1年後のあなた」（over）は 3 より良い絵を見せない
+  const forPersona = (persona, stage) => (persona === "over" ? Math.max(stage, 3) : Math.min(stage, 3));
   const SPEAKER = { future: "未来のあなた", past: "過去のあなた", over: "1年後のあなた" };
 
   const rand = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -292,7 +296,7 @@
   };
 
   // ---- 表示 ----
-  // ctx: { goal, copy, wasteText, videoRect, level }
+  // ctx: { goal, copy, wasteText, videoRect, level, invested }
   // 戻り値: { format, persona, stage } / 表示できなければ null
   // format を指定するとそのフォーマットで出す（デモ・テスト用）
   function show({ heavy, format: forced, ctx, onGo, onDismiss, onIgnore }) {
@@ -303,7 +307,7 @@
     }
     const format = forced && FORMATS[forced] ? forced : pickNot(heavy ? HEAVY : LIGHT, heavy ? last.heavy : last.light);
     const persona = pickNot(PERSONAS, last.persona);
-    const stage = STAGES[persona][depthOf(ctx.level)];
+    const stage = forPersona(persona, stageOf(ctx.level, ctx.invested));
     last[heavy ? "heavy" : "light"] = format;
     last.persona = persona;
 
