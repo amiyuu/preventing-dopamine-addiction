@@ -5,7 +5,7 @@ const DOPA_CONFIG = {
   // コードの版。content script を変えたら上げる。
   // popup はディスクの最新を、YouTube タブの content script は「拡張機能を↻した時点」のものを読むので、
   // 両者がずれていたら「拡張機能の再読み込みが必要」と popup で警告する
-  codeVersion: "1.0.0-test3",
+  codeVersion: "1.0.0-test4",
   // 監視対象。kind によって判定の初期値が変わる
   //   shorts: 判定前は「暇つぶし」扱い（介入する）。タイトルをキーワードでまとめて判定する
   //   watch : 判定前は「不明」扱い（介入しない＝学習を邪魔しない）。shared/classifier.js で判定する
@@ -66,10 +66,15 @@ const DOPA_CONFIG = {
     shuffle: { label: "ボタン位置シャッフル", heavy: true },
     cookie: { label: "Cookie 同意バナー風", heavy: true },
     lottery: { label: "当選おめでとう風", heavy: true },
+    receipt: { label: "時間の明細書（レシート風）", heavy: true },
     banner: { label: "下から出るバナー", heavy: false },
     toast: { label: "プッシュ通知風", heavy: false },
     chat: { label: "チャットウィジェット風", heavy: false }
   },
+  // 時間の明細書（レシート風の広告）
+  //   projectionMinDays: 記録がこの日数に満たないうちは「このペースで1年」を出さない（数日分では当てにならないため）
+  //   demoPast: デモ中に出す「前回までの累計」の見本。普段の記録をデモに混ぜないための仮の値で、画面にも見本と書く
+  receipt: { projectionMinDays: 3, demoPast: { days: 17, wasteSec: 13 * 3600 + 19 * 60 } },
   // 見ていないとき、1秒あたりに回復する劣化ポイント（タブの開き直しで逃げられないよう控えめに）
   recoveryRate: 0.5,
   // 暇つぶしをやめてから回復が始まるまでの秒数（YouTube のトップで次の動画を探している間は回復しない）
@@ -189,6 +194,7 @@ const DOPA_CONFIG = {
     studyKeywords: "", // 学習とみなすキーワード（動画タイトルと照合・カンマ区切り）
     dailyBudgetMin: 30, // 1日の自由視聴時間の初期値（分）。その日の値はサイトを開いたとき・視聴中に変えられる（usage.budget）
     pendingBudget: null, // 初期値を長くする変更は翌日から有効 { min, from: "YYYY-MM-DD" }
+    hourlyWage: 1177, // 時間の明細書で、時間をお金に換算するときの時給（円）
     disabledSiteIds: [] // 監視しないサイトの id（targets の id）
   },
 

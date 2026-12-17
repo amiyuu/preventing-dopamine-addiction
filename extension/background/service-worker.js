@@ -45,8 +45,8 @@ async function archive(raw) {
   const usage = { ...S.emptyUsage(), ...raw };
   const history = await S.getHistory();
   // 効果検証の書き出し用に、解除の回数・自由視聴時間の記録・その日のイベントも履歴に残す
-  const { date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles } = usage;
-  history.push({ date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, formats, stepsDone, budget, unlocks, events, sessions, toggles });
+  const { date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, views, formats, stepsDone, budget, unlocks, events, sessions, toggles } = usage;
+  history.push({ date, wasteSec, studySec, unsureSec, invested, adShown, adDismissed, hourly, bySite, views, formats, stepsDone, budget, unlocks, events, sessions, toggles });
   // 古い日から消す。何日分残すかは config.js で決める
   await chrome.storage.local.set({ [K.history]: history.slice(-C.historyKeepDays) });
 }
@@ -162,6 +162,7 @@ const handlers = {
     const hour = Number.isInteger(msg.hour) && msg.hour >= 0 && msg.hour < 24 ? msg.hour : new Date().getHours();
     // サイト別の内訳（targets にある id だけ受け付ける）
     const sites = msg.sites && typeof msg.sites === "object" ? msg.sites : {};
+    const views = msg.views && typeof msg.views === "object" ? msg.views : {}; // 見た本数（Shorts だけ）
     await mutateUsage((usage) => {
       const u = counters(usage, msg.demo);
       u.wasteSec += waste;
@@ -170,9 +171,12 @@ const handlers = {
       // 古い版のデータで項目がなくても足せるように
       u.hourly[hour] += waste;
       u.bySite ||= {};
+      u.views ||= {};
       for (const t of C.targets) {
         const sec = Math.max(0, Math.min(3600, Number(sites[t.id]) || 0));
         if (sec > 0) u.bySite[t.id] = (u.bySite[t.id] || 0) + sec;
+        const n = Math.max(0, Math.min(3600, Math.floor(Number(views[t.id]) || 0)));
+        if (n > 0) u.views[t.id] = (u.views[t.id] || 0) + n;
       }
     });
     return { ok: true };

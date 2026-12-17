@@ -17,7 +17,8 @@
 3. **反実仮想**：「今日、英単語45個分の時間（15分）が消えました」と表示
 4. **未来からの広告**：ネットに蔓延る広告のパロディで「未来／過去／見すぎた未来の自分」が語りかける。形式×語り手を毎回ランダムに組み合わせて慣れを防ぐ
    - 劣化の途中（動画は止めない・10秒で消える）：下から出るバナー（×が極小）／プッシュ通知風／チャットウィジェット風
-   - 限界ライン（動画を止める）：全画面ポップアップ（×が逃げる）／動画広告風（5秒スキップ不可）／ボタン位置シャッフル／Cookie 同意バナー風／当選おめでとう風
+   - 限界ライン（動画を止める）：全画面ポップアップ（×が逃げる）／動画広告風（5秒スキップ不可）／ボタン位置シャッフル／Cookie 同意バナー風／当選おめでとう風／時間の明細書（レシート風）
+   - 時間の明細書は、今日の視聴（Shorts は本数 × 平均秒数）と記録を始めてからの累計を、設定した時給でお金に換算する。デモ中の「前回までの累計」は見本の値（`config.js` の `receipt.demoPast`）
    - どの形式でも「見続ける」を選べる逃げ道は必ず残す（強制ロックしない）
 5. **現実着陸**：「動画を閉じて、この未来へ行く」を押すと、同じタブを設定した学習ページ（または `obsidian://` などのアプリ）に置き換える
 6. **文言**：広告の文言・通知の一言・「見続ける」ボタンの自虐文言・反実仮想の単位・今日の「小さな一歩」は、選んだ目標と「もっと自分ごとにする」の入力からテンプレートで作る（`shared/copy.js`）
@@ -53,7 +54,7 @@ extension/
 │   ├── styles.js        # オーバーレイの CSS（Shadow DOM 内）
 │   ├── detector.js      # 【B 検知】ページ種別・再生状態・スワイプ・タイトル蓄積
 │   ├── degrade.js       # 【A 演出】色あせ・ぼかし・亡霊画像・音量・メッセージ
-│   ├── ad.js            # 【A 演出】広告パロディ8形式 × 語り手3人
+│   ├── ad.js            # 【A 演出】広告パロディ9形式 × 語り手3人
 │   ├── unlock.js        # 【A 演出】解除の儀式（深呼吸ボタン・深呼吸画面）
 │   ├── budget.js        # 【A 演出】自由視聴時間を決める画面・視聴中に変えるボタン
 │   └── main.js          # 司令塔（毎秒ループ・判定依頼・遷移）
@@ -73,7 +74,7 @@ extension/
 | メッセージ | 送り元 → 先 | 内容 |
 |---|---|---|
 | `judge` | content → SW | Shorts `{ kind, titles }`、通常動画 `{ kind, meta }` → `{ label: "study"｜"waste"｜"unsure", reason, source }` |
-| `track` | content → SW | `{ waste, study, unsure, sites, hour, demo }`（秒、10秒ごと。unsure は保留・判定待ちの動画の時間で、制限には使わない） |
+| `track` | content → SW | `{ waste, study, unsure, sites, views, hour, demo }`（秒、10秒ごと。views は見た Shorts の本数。unsure は保留・判定待ちの動画の時間で、制限には使わない） |
 | `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab", detail: { format, persona }, demo }` |
 | `heartbeat` | content → SW | 視聴中のタブとして記録（タブ閉鎖の検知用） |
 | `siteOpen` | content → SW | サイトを表示した。新しく開いたタブなら1回と数える → `{ ask }`（時間を決める画面を出すか） |
@@ -98,7 +99,7 @@ extension/
 4. popup の「ふりかえり・設定」でダッシュボードを見せる
 
 デバッグ：監視対象（YouTube など）のタブで DevTools を開き、コンソールの実行コンテキストを「Dopa Guard（仮）」に切り替えて `DOPA.debug()` を実行すると現在の状態を確認できます。
-`DOPA.demoAd("cookie")` のように実行すると、指定した広告をその場で出せます（`interstitial` `preroll` `shuffle` `cookie` `lottery` `banner` `toast` `chat`）。プレゼンで全形式を見せるときに使ってください。
+`DOPA.demoAd("cookie")` のように実行すると、指定した広告をその場で出せます（`interstitial` `preroll` `shuffle` `cookie` `lottery` `receipt` `banner` `toast` `chat`）。プレゼンで全形式を見せるときに使ってください。
 
 ## 既知の制限
 

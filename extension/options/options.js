@@ -45,6 +45,7 @@
 
   function fillForm(s) {
     for (const k of TEXT_FIELDS) form.elements[k].value = s[k] ?? "";
+    form.elements.hourlyWage.value = s.hourlyWage;
     form.elements.demoMode.checked = !!s.demoMode;
     form.elements.enabled.checked = s.enabled !== false;
     const sel = form.elements.dailyBudgetMin;
@@ -64,6 +65,8 @@
   function readForm() {
     const patch = {};
     for (const k of TEXT_FIELDS) patch[k] = form.elements[k].value.trim();
+    const wage = Math.round(Number(form.elements.hourlyWage.value));
+    patch.hourlyWage = wage > 0 ? wage : C.defaultSettings.hourlyWage; // 空欄や 0 なら初期値に戻す
     patch.demoMode = form.elements.demoMode.checked;
     patch.enabled = form.elements.enabled.checked;
     return patch;
@@ -234,6 +237,7 @@
       shuffle: "「行く」と「見続ける」のボタン位置が毎回ちがう。見続けるは2秒後に出現。",
       cookie: "「このページはあなたの『時間』を使用します」。拒否リンクは3秒後に小さく出る。",
       lottery: "「おめでとうございます！」…当選したのは、失った時間と今すぐできる一歩。",
+      receipt: "今日の視聴と、記録を始めてからの累計を、時給でお金に換算したレシート。「ツケで見続ける」は2秒後に出現。",
       banner: "画面下からせり上がるバナー。×がとても小さい。",
       toast: "右上に届くプッシュ通知風。放っておくと消える。",
       chat: "右下のチャット。「入力中…」のあと、過去や未来の自分が話しかけてくる。"
