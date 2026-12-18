@@ -15,7 +15,7 @@
    - **YouTube への追加アクセスはしない**：本人が開いたページに既にある情報だけを読む。通信・自動遷移・自動クリック・概要欄の自動展開は禁止（利用規約の「自動化された手段でのアクセス」禁止のため）
 2. **劣化**：暇つぶし視聴が続くと、画面が色あせてぼやけ、音量が下がり、「見すぎた未来の自分」が動画に浮かび上がる。Shorts を速くスワイプするほど劣化も速くなる
 3. **反実仮想**：「今日、英単語45個分の時間（15分）が消えました」と表示
-4. **未来からの広告**：ネットに蔓延る広告のパロディで「未来／過去／見すぎた未来の自分」が語りかける。形式×語り手を毎回ランダムに組み合わせて慣れを防ぐ
+4. **未来からの広告**：ネットに蔓延る広告のパロディで「未来のあなた／過去のあなた／1年後のあなた」が語りかける。形式×語り手を毎回ランダムに組み合わせて慣れを防ぐ
    - 劣化の途中（動画は止めない・10秒で消える）：下から出るバナー（×が極小）／プッシュ通知風／チャットウィジェット風
    - 限界ライン（動画を止める）：全画面ポップアップ（×が逃げる）／動画広告風（5秒スキップ不可）／ボタン位置シャッフル／Cookie 同意バナー風／当選おめでとう風／時間の明細書（レシート風）
    - 時間の明細書は、今日の視聴（Shorts は本数 × 平均秒数）と記録を始めてからの累計を、設定した時給でお金に換算する
@@ -46,7 +46,8 @@ extension/
 │   ├── config.js        # 共通設定（劣化段階・閾値・キーワード・storage キー）
 │   ├── classifier.js    # 通常動画の学習／暇つぶし／保留の判定
 │   ├── store.js         # chrome.storage ヘルパー
-│   └── copy.js          # 広告・通知の文言（目標から作るテンプレート）
+│   ├── copy.js          # 広告・通知の文言（目標から作るテンプレート）
+│   └── goal-picker.js   # 目標を選ぶカード（welcome と options で共通）
 ├── content/             # YouTube・TikTok・X・Instagram に注入（manifest の js 配列の順に読み込み）
 │   ├── core.js          # 名前空間 globalThis.DOPA とメッセージ送信
 │   ├── styles.js        # オーバーレイの CSS（Shadow DOM 内）
@@ -58,9 +59,11 @@ extension/
 │   └── main.js          # 司令塔（毎秒ループ・判定依頼・遷移）
 ├── background/
 │   └── service-worker.js  # 【C】判定（端末内）、集計の書き込み、遷移、離脱検知
+├── welcome/             # 【D】インストール直後に開く最初の画面（目標を選ぶ）
 ├── options/             # 【D】オンボーディング設定＋ふりかえりダッシュボード
 ├── popup/               # 【D】今日の状態・サイト別の内訳と監視 ON/OFF
-└── assets/              # 理想の未来／見すぎた未来のイラスト（SVG）
+├── icons/               # 拡張機能のアイコン
+└── assets/              # 未来の絵5段階（stage-1.jpg 〜 stage-5.jpg、生成 AI で作成）
 ```
 
 ### データの流れ
@@ -73,11 +76,13 @@ extension/
 |---|---|---|
 | `judge` | content → SW | Shorts `{ kind, titles }`、通常動画 `{ kind, meta }` → `{ label: "study"｜"waste"｜"unsure", reason, source }` |
 | `track` | content → SW | `{ waste, study, unsure, sites, views, hour }`（秒、10秒ごと。views は見た Shorts の本数。unsure は保留・判定待ちの動画の時間で、制限には使わない） |
-| `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab", detail: { format, persona } }` |
+| `event` | content → SW | `{ event: "adShown"｜"adDismissed"｜"nudgeShown"｜"nudgeDismissed"｜"nudgeIgnored"｜"invested"｜"leftTab"｜"unlocked", detail: { format, persona, stage } }`（stage は見せた未来の絵の段階 1〜5） |
+| `session` | content → SW | 視聴1回ぶんの記録 `{ start, end, site, maxLevel, endLevel, overBudget, adShown, how }` |
 | `heartbeat` | content → SW | 視聴中のタブとして記録（タブ閉鎖の検知用） |
 | `siteOpen` | content → SW | サイトを表示した。新しく開いたタブなら1回と数える → `{ ask }`（時間を決める画面を出すか） |
 | `setBudget` | content → SW | `{ phase: "open"｜"watching", min, usedSec }` 今日の時間を変えて `usage.budget.log` に記録 |
 | `goToStudy` | content → SW | 送り元のタブを学習 URL に置き換える |
+| `openOptions` | content → SW | 設定画面を開く |
 | `toggleStep` | options → SW | 小さな一歩のチェック |
 
 ## 開発中の拡張機能を読み込む
@@ -96,7 +101,7 @@ extension/
 - TikTok・X・Instagram はタイトルでの学習／暇つぶし判定をせず、サイト全体を暇つぶし扱いにしている（学習用の投稿でも劣化する）
 - 解除の儀式に回数の制限はない（深呼吸の5秒が摩擦の役割）
 - 音声は音量を下げ、ローパスフィルタを3段重ねて「こもり音」にする（`muffleStages`）
-- 未来の自分の画像は同梱のイラスト（AI は使わない）
+- 未来の自分の画像は生成 AI で作ったものを同梱している（拡張機能が動いている間に AI へ通信することはない）
 - 以前の版（AI 連携あり）で保存した API キーは、拡張機能を更新（↻）したときに端末から消える
 
 ## ブランチ運用
