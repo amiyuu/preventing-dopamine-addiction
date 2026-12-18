@@ -266,7 +266,7 @@
       // 記録の初日は累計＝今日なので、同じ数字を2回並べない
       const total =
         r.days > 1
-          ? `<hr>${row(`前回までの累計${r.demo ? "（見本）" : ""}`, fmtTime(r.pastSec))}${row("今回のご利用", fmtTime(r.todaySec))}${row(`累計（記録${r.days}日間）`, fmtTime(r.totalSec), "strong")}`
+          ? `<hr>${row("前回までの累計", fmtTime(r.pastSec))}${row("今回のご利用", fmtTime(r.todaySec))}${row(`累計（記録${r.days}日間）`, fmtTime(r.totalSec), "strong")}`
           : "";
       const year = r.yearSec == null ? "" : `<hr>${row("このペースで1年", `約${Math.round(r.yearSec / 3600).toLocaleString()}時間`)}${row("", `約${fmtYen(r.yearYen)}`)}`;
       const el = blocker(
@@ -352,14 +352,12 @@
   // ---- 表示 ----
   // ctx: { goal, copy, wasteText, receipt, videoRect, level, invested }
   // 戻り値: { format, persona, stage } / 表示できなければ null
-  // format を指定するとそのフォーマットで出す（デモ・テスト用）
-  function show({ heavy, format: forced, ctx, onGo, onDismiss, onIgnore }) {
-    if (forced && FORMATS[forced]) heavy = C.adFormats[forced].heavy;
+  function show({ heavy, ctx, onGo, onDismiss, onIgnore }) {
     if (current) {
       if (!heavy || current.heavy) return null;
       current.finish(); // 軽い広告が出ていれば片付けてから重い広告
     }
-    const format = forced && FORMATS[forced] ? forced : pickNot(heavy ? HEAVY : LIGHT, heavy ? last.heavy : last.light);
+    const format = pickNot(heavy ? HEAVY : LIGHT, heavy ? last.heavy : last.light);
     const persona = pickNot(PERSONAS, last.persona);
     const stage = forPersona(persona, stageOf(ctx.level, ctx.invested));
     last[heavy ? "heavy" : "light"] = format;

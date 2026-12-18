@@ -47,5 +47,3 @@ button {
   background: #ff7a1a; color: #fff; font-weight: 700;
 }
 button.secondary { background: #fff; color: #1d1b16; border: 1px solid #efe7da; font-weight: 500; }
-.demo { margin: 4px 0; font-size: 12px; color: #888; }
-.demo summary { cursor: pointer; }

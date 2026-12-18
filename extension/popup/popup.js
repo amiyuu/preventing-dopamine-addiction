@@ -1,10 +1,8 @@
-// ポップアップ：今日の状態の表示、有効/無効・デモモードの切替、劣化リセット。
+// ポップアップ：今日の状態の表示、有効/無効の切替。
 (async () => {
   const C = globalThis.DOPA_CONFIG;
   const S = globalThis.DOPA_STORE;
   const $ = (id) => document.getElementById(id);
-
-  $("scale").textContent = C.demoScale;
 
   // ---- サイト別の一覧（開いたときに1回だけ作り、時間の文字だけを render で書き換える） ----
   // 1秒ごとに作り直すと、クリックの途中でチェックボックスが入れ替わってしまうため
@@ -30,16 +28,11 @@
   }
 
   async function render() {
-    const settings = await S.getSettings(); // どちらのモードの状態を読むかを決めるので先に読む
-    const [allUsage, state] = await Promise.all([S.getUsage(), S.getState(settings.demoMode)]); // デモ中はデモの状態
-    const usage = S.usageView(allUsage, settings.demoMode); // デモ中はデモの分だけを見せる
+    const [settings, usage, state] = await Promise.all([S.getSettings(), S.getUsage(), S.getState()]);
 
     $("status").textContent = settings.enabled ? "有効" : "無効";
     $("status").classList.toggle("off", !settings.enabled);
     $("enabled").checked = settings.enabled;
-    $("demo").checked = settings.demoMode;
-    // リセットは抜け道になるのでデモモード中だけ
-    $("reset").hidden = !settings.demoMode;
 
     $("goal").innerHTML = "";
     if (settings.goal) {
@@ -81,16 +74,6 @@
 
   $("enabled").addEventListener("change", async (e) => {
     await S.saveSettings({ enabled: e.target.checked });
-    render();
-  });
-  $("demo").addEventListener("change", async (e) => {
-    await S.saveSettings({ demoMode: e.target.checked });
-    render();
-  });
-  $("reset").addEventListener("click", async () => {
-    if (!(await S.getSettings()).demoMode) return;
-    await S.resetState();
-    await chrome.runtime.sendMessage({ type: "resetDemoBudget" });
     render();
   });
   $("open-dashboard").addEventListener("click", () => chrome.runtime.openOptionsPage());

@@ -46,7 +46,6 @@
         <div class="card">
           <h3>時間の設定と変更の記録</h3>
           <p class="muted">タブでサイトを新しく開いた回数と、自分で決めた時間をどれだけ変えたかの記録です（直近30日分）。その日最初の設定は増減に数えません。</p>
-          <p id="budget-log-note" class="muted"></p>
           <div class="table-scroll">
             <table class="formats budget-log">
               <thead><tr><th>日付</th><th>開いた</th><th>開いたときに設定した時間</th><th>見始めてからの変更</th><th>開き直したときの変更</th><th>増減の合計</th><th>実際の暇つぶし</th></tr></thead>
@@ -104,7 +103,6 @@
         <div class="card">
           <h2>あなた専用の「未来からの広告」</h2>
           <p class="muted">YouTube で見すぎると、次の広告がランダムに出ます。誰が語るか（理想の未来／過去の自分／見すぎた未来）も毎回変わるので、慣れにくくなっています。</p>
-          <p class="muted">YouTube のタブで DevTools のコンソール（実行コンテキスト「Dopa Guard（仮）」）から <code>DOPA.demoAd("cookie")</code> のように実行すると、指定した広告をその場で出せます。</p>
         </div>
         <div id="gallery-list" class="gallery"></div>
       </section>
@@ -170,16 +168,6 @@
               <input name="hourlyWage" type="text" inputmode="numeric" />
               <small>「時間の明細書」の広告で、見ていた時間をお金に換算するときに使います。書き出すデータには入りません。</small>
             </label>
-          </details>
-
-          <!-- 発表用。友人に試してもらう間に触られないよう、詳しい設定の中にしまう -->
-          <details>
-            <summary>発表用</summary>
-            <label class="check">
-              <input type="checkbox" name="demoMode" />
-              デモ用倍速モード（劣化・回復が速くなります）
-            </label>
-            <small>試してもらっている間はオフのままにしてください。オンの間の視聴は、普段の記録にも書き出しにも入りません。</small>
           </details>
 
           <div class="row">

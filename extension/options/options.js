@@ -35,18 +35,15 @@
 
   // ---- 設定フォーム ----
   const form = $("#form");
-  for (const name of ["demoMode", "enabled"]) {
-    form.elements[name].addEventListener("change", async (e) => {
-      await S.saveSettings({ [name]: e.target.checked });
-      flashToggle("保存しました。");
-    });
-  }
+  form.elements.enabled.addEventListener("change", async (e) => {
+    await S.saveSettings({ enabled: e.target.checked });
+    flashToggle("保存しました。");
+  });
   const TEXT_FIELDS = ["goal", "studyKeywords", "studyUrl", "idealText", "pastEffort"];
 
   function fillForm(s) {
     for (const k of TEXT_FIELDS) form.elements[k].value = s[k] ?? "";
     form.elements.hourlyWage.value = s.hourlyWage;
-    form.elements.demoMode.checked = !!s.demoMode;
     form.elements.enabled.checked = s.enabled !== false;
     const sel = form.elements.dailyBudgetMin;
     const current = S.configuredBudgetMin(s);
@@ -67,7 +64,6 @@
     for (const k of TEXT_FIELDS) patch[k] = form.elements[k].value.trim();
     const wage = Math.round(Number(form.elements.hourlyWage.value));
     patch.hourlyWage = wage > 0 ? wage : C.defaultSettings.hourlyWage; // 空欄や 0 なら初期値に戻す
-    patch.demoMode = form.elements.demoMode.checked;
     patch.enabled = form.elements.enabled.checked;
     return patch;
   }
@@ -126,13 +122,12 @@
 
   const signed = (min) => (min === 0 ? "±0分" : `${min > 0 ? "＋" : "−"}${Math.abs(min)}分`);
 
-  // 時間の設定と変更の記録（日ごと）。デモ用倍速モードの記録は混ぜず、デモ中だけデモの記録を見せる
-  function renderBudgetLog(days, demo) {
+  // 時間の設定と変更の記録（日ごと）
+  function renderBudgetLog(days) {
     const tally = (t) => (t.count ? `${t.count}回（延長${t.upCount}回 ＋${t.upMin}分 ／ 短縮${t.downCount}回 −${t.downMin}分）` : "0回");
     const rows = days
-      .map((day) => ({ day, r: S.budgetSummary(day.budget, demo) }))
+      .map((day) => ({ day, r: S.budgetSummary(day.budget) }))
       .filter(({ r }) => r.opens || r.setMins.length || r.watching.count);
-    $("#budget-log-note").textContent = demo ? "デモ用倍速モードの記録だけを表示しています（普段の記録とは分けて保存しています）。" : "";
     $("#budget-log").innerHTML = rows.length
       ? rows
           .map(
@@ -144,9 +139,7 @@
   }
 
   async function renderDashboard() {
-    const [allUsage, past, settings] = await Promise.all([S.getUsage(), S.getPastDays(), S.getSettings()]);
-    const demo = !!settings.demoMode;
-    const usage = S.usageView(allUsage, demo); // デモ中はデモの分だけを見せる
+    const [usage, past, settings] = await Promise.all([S.getUsage(), S.getPastDays(), S.getSettings()]);
 
     $("#s-invested").textContent = usage.invested;
     $("#s-study").textContent = fmtMin(usage.studySec);
@@ -175,9 +168,9 @@
     $("#future-caption").textContent = CAPTIONS[stage];
     $("#future-detail").textContent = `今日：未来への投資 ${Math.round(investMin)}分相当 ／ 暇つぶし ${Math.round(wasteMin)}分`;
 
-    // 時間帯分析（過去の日も合算。デモの分は今日しか残していないので、デモ中は今日だけ）
+    // 時間帯分析（過去の日も合算）
     const total = Array(24).fill(0);
-    const hourlyDays = demo ? [usage] : [...past, usage];
+    const hourlyDays = [...past, usage];
     for (const day of hourlyDays) day.hourly?.forEach((v, h) => (total[h] += v));
     const max = Math.max(...total, 1);
     $("#hourly").innerHTML = total
@@ -188,9 +181,9 @@
 
     await renderSteps(usage);
     renderFormats(usage);
-    // 画面には直近30日分だけ出す。過去の日の視聴時間は普段の分しかないので、デモ中は出さない
+    // 画面には直近30日分だけ出す
     const recent = past.slice(-30).reverse();
-    renderBudgetLog([usage, ...(demo ? recent.map((day) => ({ ...day, wasteSec: null })) : recent)], demo);
+    renderBudgetLog([usage, ...recent]);
 
     const events = usage.events.slice(-15).reverse();
     $("#events").innerHTML = events.length
@@ -255,7 +248,7 @@
     $("#gallery-list").innerHTML = Object.entries(C.adFormats)
       .map(
         ([k, meta]) => `<div class="card"><span class="kind">${meta.heavy ? "限界ラインで出る（動画を止める）" : "劣化の途中で出る（動画は止めない）"}</span>
-          <h3>${meta.label}</h3><p class="muted">${desc[k] || ""}</p><code>DOPA.demoAd("${k}")</code></div>`
+          <h3>${meta.label}</h3><p class="muted">${desc[k] || ""}</p></div>`
       )
       .join("");
   }
@@ -276,9 +269,9 @@
 
   // 1日分の集計から、書き出してよい項目だけを取り出す（目標の文章・タイトルは入れない）
   // その日の自由視聴時間の記録（mihira さんの budget.js が残す usage.budget を読むだけ）
-  //   デモ用倍速モードで決めた時間は効果検証に使わないので外す
+  //   この版より前にデモ用倍速モードで決めた時間（demo: true）は効果検証に使わないので外す
   const pickBudget = (budget) => {
-    const r = S.budgetSummary(budget, false);
+    const r = S.budgetSummary(budget);
     return {
       firstMin: r.setMins[0] ?? null, // その日最初に決めた時間（決めなかった日は null）
       finalMin: budget?.min ?? null, // その日の終わりに有効だった時間
@@ -309,7 +302,7 @@
     budget: pickBudget(u.budget),
     // その日のイベント。detail には広告の形・語り手（future / past / over）・絵の段階（1〜5）しか入らない
     events: (u.events || []).map(({ at, type, detail }) => ({ at, type, detail })),
-    // 視聴1回ずつの記録。デモ用倍速モードの分は効果検証に使わないので外す
+    // 視聴1回ずつの記録。この版より前にデモ用倍速モードで記録した分は効果検証に使わないので外す
     sessions: (u.sessions || []).filter((s) => !s.demo),
     // アプリ全体（app）とサイト別のオン・オフ。記録を始める前の日は null（「切らなかった」と区別する）
     toggles: u.toggles ?? null
@@ -324,7 +317,6 @@
       settings: {
         goalId: settings.goalId, // 選んだ目標カード（english / exam など）。目標の文字そのものは入れない
         dailyBudgetMin: S.configuredBudgetMin(settings),
-        demoMode: !!settings.demoMode,
         enabled: settings.enabled !== false,
         disabledSiteIds: settings.disabledSiteIds || []
       },
