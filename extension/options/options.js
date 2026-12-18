@@ -233,26 +233,6 @@
     $("#formats").innerHTML = rows.join("");
   }
 
-  function renderGallery() {
-    const desc = {
-      interstitial: "画面中央の全画面ポップアップ。「見すぎた未来」が語るときは×が3回逃げる。",
-      preroll: "動画の上に重なる動画広告風。5秒たつまでスキップできない。",
-      shuffle: "「行く」と「見続ける」のボタン位置が毎回ちがう。見続けるは2秒後に出現。",
-      cookie: "「このページはあなたの『時間』を使用します」。拒否リンクは3秒後に小さく出る。",
-      lottery: "「おめでとうございます！」…当選したのは、失った時間と今すぐできる一歩。",
-      receipt: "今日の視聴と、記録を始めてからの累計を、時給でお金に換算したレシート。「ツケで見続ける」は2秒後に出現。",
-      banner: "画面下からせり上がるバナー。×がとても小さい。",
-      toast: "右上に届くプッシュ通知風。放っておくと消える。",
-      chat: "右下のチャット。「入力中…」のあと、過去や未来の自分が話しかけてくる。"
-    };
-    $("#gallery-list").innerHTML = Object.entries(C.adFormats)
-      .map(
-        ([k, meta]) => `<div class="card"><span class="kind">${meta.heavy ? "限界ラインで出る（動画を止める）" : "劣化の途中で出る（動画は止めない）"}</span>
-          <h3>${meta.label}</h3><p class="muted">${desc[k] || ""}</p></div>`
-      )
-      .join("");
-  }
-
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && (changes[K.usage] || changes[K.history] || changes[K.settings])) renderDashboard();
   });
@@ -352,7 +332,6 @@
   showGoalStatus(settings);
   $("#participant-id").textContent = `参加者ID：${await getParticipantId()}`;
   fillForm(settings);
-  renderGallery();
   await renderDashboard();
   showTab(settings.onboarded ? "dashboard" : "setup");
 })();

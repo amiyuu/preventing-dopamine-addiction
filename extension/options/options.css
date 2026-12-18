@@ -110,10 +110,6 @@ button:disabled { opacity: 0.5; cursor: wait; }
 /* 共有内容のプレビュー */
 details.inner { background: #fffdf9; }
 
-/* 広告ギャラリー */
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.gallery .card { display: flex; flex-direction: column; gap: 6px; }
-.gallery .kind { font-size: 11px; color: var(--accent); font-weight: 700; }
 code { background: #f7f3ec; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 
 /* ===== 目標カード（shared/goal-picker.js。歓迎ページと設定画面で共通） ===== */
