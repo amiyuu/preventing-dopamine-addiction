@@ -31,7 +31,7 @@ const DOPA_CONFIG = {
 
   // 解除の儀式：劣化中に「深呼吸して元に戻す」を押すと、breathSec 秒の深呼吸画面のあと、
   // minutes 分だけ見た目の劣化と広告を止める。解除中も視聴時間は数え続けるので、
-  // 解除が終わると、その間に進んだぶんの劣化に戻る（デモ用倍速モードでは時間も倍速）
+  // 解除が終わると、その間に進んだぶんの劣化に戻る
   unlock: { minutes: 3, breathSec: 5 },
 
   // 劣化の段階（劣化ポイント[秒] → 見た目・音）。段階の間は線形補間する。
@@ -73,8 +73,7 @@ const DOPA_CONFIG = {
   },
   // 時間の明細書（レシート風の広告）
   //   projectionMinDays: 記録がこの日数に満たないうちは「このペースで1年」を出さない（数日分では当てにならないため）
-  //   demoPast: デモ中に出す「前回までの累計」の見本。普段の記録をデモに混ぜないための仮の値で、画面にも見本と書く
-  receipt: { projectionMinDays: 3, demoPast: { days: 17, wasteSec: 13 * 3600 + 19 * 60 } },
+  receipt: { projectionMinDays: 3 },
   // 見ていないとき、1秒あたりに回復する劣化ポイント（タブの開き直しで逃げられないよう控えめに）
   recoveryRate: 0.5,
   // 暇つぶしをやめてから回復が始まるまでの秒数（YouTube のトップで次の動画を探している間は回復しない）
@@ -84,8 +83,6 @@ const DOPA_CONFIG = {
   // 視聴中に時間を変えるボタンの刻み（分）と、設定できる最大（分）
   budgetSteps: [-10, -5, 5, 10],
   budgetMaxMin: 240,
-  // デモ用倍速モードでの自由視聴時間（分・倍率込み）。×10 なら実時間12秒
-  demoBudgetMin: 2,
   // 自由視聴時間を超えたら、その日はこの劣化ポイントより下には戻らない。
   // 段階1の始まり（levels[1].afterSec）にそろえて、超えたあとは 1 → 2 → 3 と少しずつ強くする
   // （いきなり段階3にすると「どの段階で見るのをやめたか」を比べられないため）。
@@ -97,8 +94,6 @@ const DOPA_CONFIG = {
   metaWaitSec: 5,
   // Shorts のタイトルをまとめて判定する間隔（秒）
   judgeIntervalSec: 60,
-  // デモ用倍速モードの倍率（劣化・回復・判定間隔すべてに掛かる）
-  demoScale: 10,
   // スワイプ（Shorts の切替）が速いほど劣化が速くなる
   swipe: { windowSec: 60, boostPerSwipe: 0.1, maxBoost: 2 },
 
@@ -185,7 +180,6 @@ const DOPA_CONFIG = {
   defaultSettings: {
     enabled: true,
     onboarded: false,
-    demoMode: false,
     goal: "",
     goalId: null, // 5秒オンボーディングで選んだ目標（goalPresets の id）
     studyUrl: "",
@@ -198,17 +192,17 @@ const DOPA_CONFIG = {
     disabledSiteIds: [] // 監視しないサイトの id（targets の id）
   },
 
-  // 昔の版（AI 連携があったころ）の設定項目と保存データ。API キーを含むので、読むときに捨て、更新時に端末からも消す
-  legacySettings: ["apiKey", "aiProvider", "model", "shareActivity", "context"],
-  legacyStorageKeys: ["dopa:pack"],
+  // 昔の版の設定項目と保存データ。読むときに捨て、更新時に端末からも消す
+  //   AI 連携があったころの項目（API キーを含む）と、デモ用倍速モードの項目
+  legacySettings: ["apiKey", "aiProvider", "model", "shareActivity", "context", "demoMode"],
+  legacyStorageKeys: ["dopa:pack", "dopa:demoState"],
 
   // chrome.storage のキー
   storageKeys: {
     settings: "dopa:settings",
     usage: "dopa:usage", // 今日の集計（service worker だけが書き込む）
     history: "dopa:history", // 過去の日ごとの集計
-    state: "dopa:state", // 劣化ポイントなど（content script が書き込む）
-    demoState: "dopa:demoState" // デモ用倍速モード中の劣化ポイントなど。普段の state と混ぜない
+    state: "dopa:state" // 劣化ポイントなど（content script が書き込む）
   }
 };
 

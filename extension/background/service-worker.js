@@ -37,9 +37,6 @@ function mutateUsage(fn) {
   return run;
 }
 
-// 数える先。デモ用倍速モードの分は usage.demo に分け、普段の集計に混ぜない
-const counters = (usage, demo) => (demo ? (usage.demo ||= S.emptyCounters()) : usage);
-
 async function archive(raw) {
   // 古い版（develop の usage.js 形式など）で保存されたデータでも欠けた項目を 0 で補う
   const usage = { ...S.emptyUsage(), ...raw };
@@ -65,7 +62,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   const after = { ...C.defaultSettings, ...ch.newValue };
   const at = Date.now();
   const list = [];
-  const add = (target, on) => list.push({ at, target, on, demo: !!after.demoMode });
+  const add = (target, on) => list.push({ at, target, on });
   if (!!before.enabled !== !!after.enabled) add("app", !!after.enabled);
   const wasOff = new Set(before.disabledSiteIds || []);
   const isOff = new Set(after.disabledSiteIds || []);
@@ -147,10 +144,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   if (!at) return;
   delete watching[tabId];
   await chrome.storage.session.set({ watching });
-  if (Date.now() - at < 60 * 1000) {
-    const { demoMode } = await S.getSettings();
-    await mutateUsage((u) => pushEvent(counters(u, demoMode), "tabClosed"));
-  }
+  if (Date.now() - at < 60 * 1000) await mutateUsage((u) => pushEvent(u, "tabClosed"));
 });
 
 // ===== メッセージ =====
@@ -163,8 +157,7 @@ const handlers = {
     // サイト別の内訳（targets にある id だけ受け付ける）
     const sites = msg.sites && typeof msg.sites === "object" ? msg.sites : {};
     const views = msg.views && typeof msg.views === "object" ? msg.views : {}; // 見た本数（Shorts だけ）
-    await mutateUsage((usage) => {
-      const u = counters(usage, msg.demo);
+    await mutateUsage((u) => {
       u.wasteSec += waste;
       u.studySec += study;
       u.unsureSec = (u.unsureSec || 0) + unsure;
@@ -192,8 +185,7 @@ const handlers = {
       stage: Number.isInteger(d.stage) && d.stage >= 1 && d.stage <= 5 ? d.stage : null
     };
     const stat = { adShown: "shown", nudgeShown: "shown", invested: "go", adDismissed: "dismissed", nudgeDismissed: "dismissed", nudgeIgnored: "ignored" }[type];
-    await mutateUsage((usage) => {
-      const u = counters(usage, msg.demo);
+    await mutateUsage((u) => {
       if (type === "invested") u.invested += 1;
       if (type === "adShown") u.adShown += 1;
       if (type === "adDismissed") u.adDismissed += 1;
@@ -219,8 +211,7 @@ const handlers = {
       endLevel: level(s.endLevel),
       overBudget: !!s.overBudget,
       adShown: !!s.adShown,
-      how: ["stopped", "leftTab", "invested", "disabled", "demoToggled", "unsure"].includes(s.how) ? s.how : "stopped",
-      demo: !!s.demo
+      how: ["stopped", "leftTab", "invested", "disabled", "unsure"].includes(s.how) ? s.how : "stopped"
     };
     if (!rec.start || rec.end < rec.start) return { ok: false };
     await mutateUsage((u) => {
@@ -244,8 +235,7 @@ const handlers = {
     const rec = (await chrome.storage.session.get(key))[key];
     if (rec?.site === site) return { ask: !rec.answered };
     await chrome.storage.session.set({ [key]: { site, answered: false } });
-    const s = await S.getSettings();
-    await mutateUsage((u) => pushBudgetLog(u, { type: "open", site, demo: !!s.demoMode }));
+    await mutateUsage((u) => pushBudgetLog(u, { type: "open", site }));
     return { ask: true };
   },
 
@@ -256,24 +246,15 @@ const handlers = {
     if (!site || !Number.isInteger(to) || to < 0 || to > C.budgetMaxMin) return { ok: false, error: "時間が正しくありません" };
     const type = msg.phase === "open" ? "set" : "change";
     const s = await S.getSettings();
-    const demo = !!s.demoMode;
     const usedSec = Math.max(0, Math.round(Number(msg.usedSec) || 0));
     await mutateUsage((u) => {
       const from = S.budgetMin(s, u);
       if (type === "change" && from === to) return;
-      u.budget = { ...u.budget, [demo ? "demoMin" : "min"]: to };
-      pushBudgetLog(u, { type, site, demo, from, to, usedSec });
-      pushEvent(counters(u, demo), type === "set" ? "budgetSet" : "budgetChanged", { from, to });
+      u.budget = { ...u.budget, min: to };
+      pushBudgetLog(u, { type, site, from, to, usedSec });
+      pushEvent(u, type === "set" ? "budgetSet" : "budgetChanged", { from, to });
     });
     if (type === "set" && sender.tab?.id != null) await chrome.storage.session.set({ [openKey(sender.tab.id)]: { site, answered: true } });
-    return { ok: true };
-  },
-
-  // デモのやり直し用：デモ中に変えた時間だけを元に戻す（記録は残す）
-  async resetDemoBudget() {
-    await mutateUsage((u) => {
-      u.budget = { ...u.budget, demoMin: null };
-    });
     return { ok: true };
   },
 
@@ -303,9 +284,7 @@ const handlers = {
 
   async toggleStep(msg) {
     const text = clip(msg.text, 40);
-    const { demoMode } = await S.getSettings();
-    const usage = await mutateUsage((all) => {
-      const u = counters(all, demoMode);
+    const usage = await mutateUsage((u) => {
       const i = u.stepsDone.indexOf(text);
       if (i >= 0) u.stepsDone.splice(i, 1);
       else if (msg.done !== false) {
@@ -313,7 +292,7 @@ const handlers = {
         pushEvent(u, "stepDone", null);
       }
     });
-    return { ok: true, stepsDone: counters(usage, demoMode).stepsDone };
+    return { ok: true, stepsDone: usage.stepsDone };
   }
 };
 

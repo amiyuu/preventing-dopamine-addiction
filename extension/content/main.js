@@ -9,23 +9,21 @@
   const { detector, overlay, ad, unlock, budgetUi } = DOPA;
 
   let settings = await S.getSettings();
-  let state = await S.getState(settings.demoMode); // デモ中はデモ用の状態を読む
+  let state = await S.getState();
   let usage = await S.getUsage(); // 今日の自由視聴時間（usage.budget）を読むため。書き込みは service worker だけ
   // 昨日までの累計（時間の明細書に出す）。履歴は日をまたいだときしか変わらないので、合計だけ覚えておく
   let past = S.pastTotal(await S.getPastDays());
   detector.setDisabled(settings.disabledSiteIds);
 
-  const scale = () => (settings.demoMode ? C.demoScale : 1);
-
   // 日付が変わっていたら今日の状態に切り替える（日をまたいで開いていたタブが昨日の日付を書き戻さないように）
   function ensureToday(st) {
-    return st.date === S.todayStr() ? st : { ...S.emptyState(), resetAt: st.resetAt };
+    return st.date === S.todayStr() ? st : S.emptyState();
   }
 
   const budget = () => S.budgetMin(settings, usage);
   const floor = () => S.degradeFloor(state.wasteVirtual, budget());
   const overBudget = () => state.wasteVirtual >= budget() * 60;
-  const graceMs = () => (C.recoveryGraceSec * 1000) / scale();
+  const graceMs = () => C.recoveryGraceSec * 1000;
   // 解除の儀式のあと、劣化と広告を止めている間か（期限は state に入れて全タブで共有）
   const unlocked = () => (state.unlockUntil || 0) > Date.now();
 
@@ -37,7 +35,7 @@
     const since = Math.max(st.updatedAt, (st.lastWasteAt || 0) + graceMs());
     const elapsed = Math.max(0, (now - since) / 1000);
     const min = S.degradeFloor(st.wasteVirtual, budget());
-    st.degradeSec = Math.max(min, st.degradeSec - elapsed * C.recoveryRate * scale());
+    st.degradeSec = Math.max(min, st.degradeSec - elapsed * C.recoveryRate);
     if (st.degradeSec < C.adAfterSec) st.nextAdAt = C.adAfterSec;
     st.nextNudgeAt = Math.max(C.levels[1].afterSec, Math.min(st.nextNudgeAt ?? 0, st.degradeSec + C.nudgeEverySec));
     st.updatedAt = Date.now();
@@ -140,8 +138,7 @@
 
   // 時間の明細書（レシート風の広告）に出す数字
   function receipt() {
-    const demo = !!settings.demoMode;
-    const today = usage.date === S.todayStr() ? S.usageView(usage, demo) : S.emptyCounters();
+    const today = usage.date === S.todayStr() ? usage : S.emptyCounters();
     // まだ service worker に送っていない分（最大10秒）も足す
     const add = (a, b) => {
       const sum = { ...a };
@@ -153,7 +150,7 @@
       bySite: add(today.bySite, pending.sites),
       views: add(today.views, pending.views)
     };
-    return { ...S.receiptData(counts, demo ? C.receipt.demoPast : past, settings.hourlyWage), demo };
+    return S.receiptData(counts, past, settings.hourlyWage);
   }
 
   const adCtx = () => ({
@@ -164,21 +161,19 @@
     videoRect: detector.activeVideo()?.getBoundingClientRect() || null,
     // 今の色あせの段階（0〜3）。広告の絵の段階を決めるのに使う
     level: overlay.params(state.degradeSec).level,
-    // 今日「学習へ行く」を選んだ回数。デモ中はデモの分を数える
-    invested: S.usageView(usage, settings.demoMode).invested
+    // 今日「学習へ行く」を選んだ回数
+    invested: usage.invested
   });
-  // デモ中の分は service worker が普段の集計と分けるので、どちらなのかを必ず付けて送る
-  const sendEvent = (event, detail) => DOPA.send({ type: "event", event, detail, demo: !!settings.demoMode });
+  const sendEvent = (event, detail) => DOPA.send({ type: "event", event, detail });
   // どの段階の絵を見せたかも残す（あとで「どの絵だと学習へ行きやすいか」を比べられるように）
   const detailOf = (info) => ({ format: info.format, persona: info.persona, stage: info.stage });
 
   // 重い広告（限界ライン）：動画を止めて選ばせる
-  function openAd(format) {
+  function openAd() {
     if (ad.isBlocking()) return;
     pauseVideos();
     const info = ad.show({
       heavy: true,
-      format,
       ctx: adCtx(),
       onGo: (i) => goToStudy(i),
       onDismiss: (i) => {
@@ -194,11 +189,10 @@
   }
 
   // 軽い広告（劣化の途中）：通知・バナー・チャット。動画は止めない
-  function openNudge(format) {
+  function openNudge() {
     if (ad.isOpen()) return;
     const info = ad.show({
       heavy: false,
-      format,
       ctx: adCtx(),
       onGo: (i) => goToStudy(i),
       onDismiss: (i) => sendEvent("nudgeDismissed", detailOf(i)),
@@ -297,7 +291,7 @@
       overlay.render({ degradeSec: 0, video: null, message: "" });
     },
     onDone: async () => {
-      state.unlockUntil = Date.now() + (C.unlock.minutes * 60 * 1000) / scale();
+      state.unlockUntil = Date.now() + C.unlock.minutes * 60 * 1000;
       persist(true);
       await sendEvent("unlocked");
     }
@@ -332,14 +326,14 @@
     lastPersist = Date.now();
     state = ensureToday(state);
     state.updatedAt = Date.now();
-    S.saveState(state, settings.demoMode).catch(() => {}); // 今のモードのキーに書く
+    S.saveState(state).catch(() => {});
   }
 
   function flush(force = false) {
     if (!force && Date.now() - lastFlush < 10000) return;
     lastFlush = Date.now();
     if (pending.waste > 0 || pending.study > 0 || pending.unsure > 0) {
-      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, unsure: pending.unsure, sites: pending.sites, views: pending.views, hour: new Date().getHours(), demo: !!settings.demoMode });
+      DOPA.send({ type: "track", waste: pending.waste, study: pending.study, unsure: pending.unsure, sites: pending.sites, views: pending.views, hour: new Date().getHours() });
       pending.waste = 0;
       pending.study = 0;
       pending.unsure = 0;
@@ -369,7 +363,7 @@
     if (session && !ad.isBlocking() && now - session.last > C.sessionGapSec * 1000) endSession(unsure ? "unsure" : "stopped");
   }
   // how：stopped（見るのをやめた）／ leftTab（別のタブ・アプリへ移った、タブを閉じた）／ invested（偽広告から学習先へ飛んだ）
-  //       disabled（アプリかこのサイトをオフにした）／ demoToggled（デモ用倍速モードを切り替えた）
+  //       disabled（アプリかこのサイトをオフにした）
   //       unsure（保留の動画へ移った。動画は見続けている）
   function endSession(how) {
     if (!session) return;
@@ -379,7 +373,7 @@
     if (s.last - s.start < C.sessionMinSec * 1000) return;
     DOPA.send({
       type: "session",
-      session: { start: s.start, end: s.last, site: s.site, maxLevel: s.maxLevel, endLevel: s.endLevel, overBudget: s.overBudget, adShown: s.adShown, how, demo: !!settings.demoMode }
+      session: { start: s.start, end: s.last, site: s.site, maxLevel: s.maxLevel, endLevel: s.endLevel, overBudget: s.overBudget, adShown: s.adShown, how }
     });
   }
 
@@ -418,7 +412,7 @@
       watchSince = now;
     }
     if (kind === "watch") judgeWatch();
-    if (kind === "shorts" && (newTitle || urlChanged) && now - lastJudgeAt > (C.judgeIntervalSec * 1000) / scale()) {
+    if (kind === "shorts" && (newTitle || urlChanged) && now - lastJudgeAt > C.judgeIntervalSec * 1000) {
       judgeShorts();
     }
 
@@ -460,32 +454,32 @@
 
     if (wasting && !overBudget()) {
       // 自由視聴時間内：普通に見られる（消費量だけ数える）
-      state.wasteVirtual += dt * scale();
+      state.wasteVirtual += dt;
       state.lastWasteAt = now;
-      pending.waste += dt * scale();
-      addSite(dt * scale());
+      pending.waste += dt;
+      addSite(dt);
       wastingRecently = true;
     } else if (wasting) {
       if (state.degradeSec < floor()) state.degradeSec = floor(); // 自由時間が終わった瞬間に、段階1まで色あせる
       const boost = Math.min(C.swipe.maxBoost, detector.swipesPerMin(C.swipe.windowSec) * C.swipe.boostPerSwipe);
-      state.degradeSec += dt * scale() * (1 + boost);
-      state.wasteVirtual += dt * scale();
+      state.degradeSec += dt * (1 + boost);
+      state.wasteVirtual += dt;
       state.lastWasteAt = now;
-      pending.waste += dt * scale(); // デモ中は集計も倍速（ダッシュボードを見せるため）
-      addSite(dt * scale());
+      pending.waste += dt;
+      addSite(dt);
       wastingRecently = true;
     } else if (!ad.isBlocking()) {
       // 見ていない・学習中は、猶予が過ぎてから色と音が少しずつ戻る（今日の消費量の下限まで）
       // 判定待ち（unknown）の間は回復させない
       if (label !== "unknown" && now - (state.lastWasteAt || 0) > graceMs()) {
-        state.degradeSec = Math.max(floor(), state.degradeSec - dt * C.recoveryRate * scale());
+        state.degradeSec = Math.max(floor(), state.degradeSec - dt * C.recoveryRate);
       }
       if (state.degradeSec < floor()) state.degradeSec = floor();
       if (state.degradeSec < C.adAfterSec) state.nextAdAt = Math.min(state.nextAdAt, C.adAfterSec);
       // 回復したら軽い広告のタイミングも巻き戻す
       if (state.nextNudgeAt - state.degradeSec > C.nudgeEverySec) state.nextNudgeAt = Math.max(C.levels[1].afterSec, state.degradeSec + C.nudgeEverySec);
-      if (playing && label === "study") pending.study += dt * scale();
-      if (playing && label === "unknown") pending.unsure += dt * scale(); // 保留・判定待ちの動画を見ていた時間
+      if (playing && label === "study") pending.study += dt;
+      if (playing && label === "unknown") pending.unsure += dt; // 保留・判定待ちの動画を見ていた時間
     }
     wasWasting = wasting;
 
@@ -544,19 +538,8 @@
   // ---- 外部からの変更（popup・options） ----
   chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== "local") return;
-    let modeChanged = false;
     if (changes[K.settings]) {
       const next = { ...C.defaultSettings, ...changes[K.settings].newValue };
-      if (!!next.demoMode !== !!settings.demoMode) {
-        // 切り替える前の分を、切り替える前のモードの記録として送りきる
-        endSession("demoToggled");
-        flush(true);
-        // 切り替える前の状態を、切り替える前のモードのキーに保存しておく。
-        // 裏のタブは古い状態を持っているので書かない（隠れたときに保存済み）
-        if (document.visibilityState === "visible") await S.saveState(state, settings.demoMode);
-        modeChanged = true;
-        countedPath = ""; // 切り替えた先の記録でも、今の動画を1本目として数える
-      }
       settings = next;
       detector.setDisabled(settings.disabledSiteIds); // popup でサイトの監視を切り替えたらすぐ反映
       // オフにした時点で視聴を区切る（オフの間も見続けていたことにしない）
@@ -564,19 +547,6 @@
     }
     if (changes[K.usage]?.newValue) applyUsage(changes[K.usage].newValue);
     if (changes[K.history]) past = S.pastTotal(changes[K.history].newValue || []);
-    const st = changes[S.stateKey(settings.demoMode)]?.newValue; // 今のモードの状態だけを見る
-    if (st && st.resetAt !== state.resetAt) {
-      state = { ...st };
-      ad.close();
-      resumeVideos();
-    }
-    if (modeChanged) {
-      // 切り替えた先のモードの状態に入れ替える（デモをオフにしたら、デモ前の普段の状態に戻る）
-      state = recover(await S.getState(settings.demoMode));
-      ad.close();
-      resumeVideos();
-      lastTick = Date.now();
-    }
   });
 
   document.addEventListener("visibilitychange", async () => {
@@ -588,7 +558,7 @@
       flush(true);
     } else {
       // 他のタブが進めた劣化を引き継いでから、離れていた時間ぶん回復
-      state = recover(await S.getState(settings.demoMode));
+      state = recover(await S.getState());
       lastTick = Date.now();
     }
   });
@@ -600,8 +570,6 @@
   });
 
   // デバッグ用：コンソールで DOPA.debug() と打つと現在の状態が見られる
-  // デモ用：DOPA.demoAd("cookie") のようにフォーマットを指定して今すぐ出す
-  DOPA.demoAd = (format) => (C.adFormats[format]?.heavy ? openAd(format) : openNudge(format));
   DOPA.debug = () => ({ site: detector.target()?.id, kind: detector.kind(), label: effectiveLabel(detector.kind()), unlocked: unlocked(), state, shortsJudge, watchJudge, settings });
   console.debug("[Dopa Guard] content script ready");
 })();
