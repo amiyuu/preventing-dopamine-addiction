@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dopa Guard へようこそ</title>
+    <link rel="stylesheet" href="../options/options.css" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <main class="welcome">
+      <!-- ===== ステップ1：目標を選ぶ ===== -->
+      <section id="step-pick" class="card">
+        <p class="eyebrow">Dopa Guard へようこそ</p>
+        <h1>いま一番やりたいことは？</h1>
+        <p class="muted">1つ選ぶだけで準備完了です。あとから設定画面で変えられます。</p>
+
+        <!-- 目標カードと一言の入力欄は shared/goal-picker.js が作る -->
+        <div id="goal-picker"></div>
+
+        <!-- 自由視聴時間は content/budget.js が、サイトを開くたびに聞く（ここでは決めない） -->
+        <p class="muted small">ショート動画も禁止しません。YouTube・TikTok などを開くと、今日見る時間を選ぶ画面が出ます。</p>
+      </section>
+
+      <!-- ===== ステップ2：完了 ===== -->
+      <section id="step-done" class="card" hidden>
+        <p class="eyebrow">準備できました</p>
+        <h1 id="done-title">—</h1>
+        <ul class="done-list">
+          <li>YouTube・TikTok などを開くと、<strong>今日見る時間（全サイト合計）</strong>を選ぶ画面が出ます。</li>
+          <li>その時間までは普通に見られます。超えると、画面が少しずつ色あせて、音がこもっていきます。</li>
+          <li>途中で変えたくなったら、画面左下の「⏱ 残り◯分」から変えられます。</li>
+          <li><strong>時間はいつ変えても大丈夫です。</strong>変えた回数と分数は、アプリの改善のために記録されます。</li>
+          <li id="done-url"></li>
+        </ul>
+        <!-- 記録について（設定画面の「データを書き出す」の説明とそろえる） -->
+        <p class="muted small privacy">
+          記録するのは、いつ・どのサイト（YouTube や TikTok など）を・どれくらい見たかと、時間の変更・広告への反応・オン/オフの切り替えとその時刻です。この PC の中にだけ保存されます。
+          動画のタイトルや見たページの URL は保存しません。入力した目標の文章も、書き出すファイルには入りません。
+          記録が外に出るのは、自分で「データを書き出す」を押して、そのファイルを送ったときだけです。
+          なお「資格・試験」「その他」で入力した言葉は、広告の「行く」を押すと Google 検索に使われます。
+        </p>
+        <div class="row">
+          <button type="button" id="btn-close">閉じて始める</button>
+          <button type="button" id="btn-options" class="secondary">詳しい設定を開く</button>
+        </div>
+      </section>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/store.js"></script>
+    <script src="../shared/goal-picker.js"></script>
+    <script src="welcome.js"></script>
+  </body>
+</html>

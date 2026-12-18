@@ -1,0 +1,8 @@
+/* 歓迎ページ専用。色・ボタン・入力欄・目標カードは options.css を使い回す */
+.welcome { max-width: 640px; padding-top: 56px; }
+.welcome h1 { margin: 0 0 8px; font-size: 26px; }
+.welcome .small { font-size: 12px; margin-top: 16px; }
+
+.done-list { margin: 12px 0 20px; padding-left: 20px; line-height: 1.9; color: var(--muted); }
+.done-list strong { color: var(--ink); }
+.privacy { margin: 0 0 20px; padding: 10px 12px; background: #fffaf2; border-radius: 10px; line-height: 1.7; }

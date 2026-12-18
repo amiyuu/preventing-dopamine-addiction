@@ -1,4 +1,0 @@
-/* 劣化表現の遷移をなめらかにする（急な変化は避ける） */
-html {
-  transition: filter 2s ease;
-}

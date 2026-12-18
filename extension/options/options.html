@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dopa Guard ダッシュボード</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Dopa Guard</h1>
+      <nav>
+        <button type="button" class="tab" data-tab="dashboard">ふりかえり</button>
+        <button type="button" class="tab" data-tab="gallery">広告ギャラリー</button>
+        <button type="button" class="tab" data-tab="setup">設定</button>
+      </nav>
+    </header>
+
+    <main>
+      <!-- ===== ふりかえりダッシュボード ===== -->
+      <section id="dashboard" class="panel">
+        <div class="future card">
+          <div class="future-img">
+            <img id="img-future" src="../assets/stage-3.jpg" alt="今日の行動から見た未来の自分" />
+          </div>
+          <div class="future-text">
+            <p class="eyebrow">今日の行動から見た未来予想図</p>
+            <h2 id="future-caption">—</h2>
+            <p id="future-detail" class="muted"></p>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat card"><span class="label">未来へ投資した回数</span><strong id="s-invested">0</strong></div>
+          <div class="stat card"><span class="label">学習視聴</span><strong id="s-study">0分</strong></div>
+          <div class="stat card"><span class="label">暇つぶし視聴</span><strong id="s-waste">0分</strong></div>
+          <div class="stat card"><span class="label">偽広告を×で閉じた</span><strong id="s-dismissed">0</strong></div>
+        </div>
+
+        <div class="card">
+          <h3>今日の小さな一歩</h3>
+          <p class="muted">広告から飛んだ先でやること。終わったらチェック（未来予想図が明るくなります）。</p>
+          <ul id="steps" class="steps"></ul>
+        </div>
+
+        <div class="card">
+          <h3>時間の設定と変更の記録</h3>
+          <p class="muted">タブでサイトを新しく開いた回数と、自分で決めた時間をどれだけ変えたかの記録です（直近30日分）。その日最初の設定は増減に数えません。</p>
+          <p id="budget-log-note" class="muted"></p>
+          <div class="table-scroll">
+            <table class="formats budget-log">
+              <thead><tr><th>日付</th><th>開いた</th><th>開いたときに設定した時間</th><th>見始めてからの変更</th><th>開き直したときの変更</th><th>増減の合計</th><th>実際の暇つぶし</th></tr></thead>
+              <tbody id="budget-log"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>どの広告が効いた？</h3>
+          <p class="muted">同じ警告は慣れて効かなくなります。広告の形ごとの「表示 → 行動」の割合です。</p>
+          <table class="formats">
+            <thead><tr><th>広告の形</th><th>表示</th><th>行動した</th><th>見続けた</th><th>効き目</th></tr></thead>
+            <tbody id="formats"></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>誘惑に負けやすい時間帯</h3>
+          <p id="worst-hour" class="muted"></p>
+          <div id="hourly" class="hourly" aria-label="時間帯ごとの暇つぶし視聴"></div>
+          <div class="hourly-axis"><span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>23時</span></div>
+        </div>
+
+        <div class="card">
+          <h3>今日のできごと</h3>
+          <ul id="events" class="events"></ul>
+        </div>
+
+        <div class="card">
+          <div class="row-between">
+            <h3>データを書き出す（効果検証用）</h3>
+            <small id="participant-id"></small>
+          </div>
+          <!-- 記録について（歓迎ページの説明とそろえる） -->
+          <p class="muted">
+            使い始めてから（最大1年分）の記録を書き出します。書き出したファイルを担当者に送ってください。
+          </p>
+          <ul class="muted">
+            <li><strong>入るもの：</strong>いつ・どのサイト（YouTube や TikTok など）を・どれくらい見たか。時間の設定と変更、広告への反応、アプリやサイト別のオン・オフと、それぞれの時刻。どの段階で見るのをやめたか。選んだ目標の種類と設定。名前の代わりのランダムな参加者 ID。</li>
+            <li><strong>入らないもの：</strong>動画のタイトル、見たページの URL（どちらも保存していません）。入力した目標の文章。</li>
+          </ul>
+          <p class="muted">
+            記録が外に出るのは、このファイルを自分で送ったときだけです。
+            なお「資格・試験」「その他」で入力した言葉は、広告の「行く」を押すと Google 検索に使われます。
+          </p>
+          <div class="row">
+            <button type="button" id="btn-export" class="secondary">データを書き出す</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== 広告ギャラリー（どんな広告が出るかの一覧・プレゼン用） ===== -->
+      <section id="gallery" class="panel">
+        <div class="card">
+          <h2>あなた専用の「未来からの広告」</h2>
+          <p class="muted">YouTube で見すぎると、次の広告がランダムに出ます。誰が語るか（理想の未来／過去の自分／見すぎた未来）も毎回変わるので、慣れにくくなっています。</p>
+          <p class="muted">YouTube のタブで DevTools のコンソール（実行コンテキスト「Dopa Guard（仮）」）から <code>DOPA.demoAd("cookie")</code> のように実行すると、指定した広告をその場で出せます。</p>
+        </div>
+        <div id="gallery-list" class="gallery"></div>
+      </section>
+
+      <!-- ===== 設定（歓迎ページと同じ「押すだけ」。細かい項目は「詳しい設定」にしまう） ===== -->
+      <section id="setup" class="panel">
+        <div class="card">
+          <h2>いまの目標</h2>
+          <p class="muted">押すとすぐ変わります。</p>
+          <!-- 目標カードと一言の入力欄は shared/goal-picker.js が作る（中に form があるので #form の外に置く） -->
+          <div id="goal-picker"></div>
+          <p id="goal-status" class="muted"></p>
+        </div>
+
+        <!-- form="form" で、#form の外にあっても #form の項目として扱う（押したらすぐ保存） -->
+        <div class="card toggles">
+          <label class="check">
+            <input type="checkbox" name="enabled" form="form" />
+            Dopa Guard を有効にする
+          </label>
+          <span id="toggle-saved" class="muted"></span>
+        </div>
+
+        <form id="form" class="card">
+          <details>
+          <summary>詳しい設定</summary>
+          <label>
+            やりたいこと
+            <input name="goal" placeholder="例：TOEIC 800点、卒論、筋トレ" />
+            <small>上のカードで選ぶと自動で入ります。ここで書き換えると、カードの選択は外れます。</small>
+          </label>
+          <label>
+            偽広告から飛ぶ先（学習ページ / アプリ）
+            <input name="studyUrl" placeholder="例：https://www.notion.so/... / obsidian://open?vault=..." />
+            <small>https:// のページは同じタブで開きます。obsidian:// などのアプリは初回に Chrome の確認が出ます。</small>
+          </label>
+
+          <label>
+            学習とみなすキーワード（任意）
+            <input name="studyKeywords" placeholder="例：講義, Part5, 過去問, 線形代数" />
+            <small>動画タイトルにこれが含まれると最優先で「学習」として邪魔しません（カンマ区切り）。それ以外の動画は、ゲーム枠・カテゴリ・タイトルなどから端末内で判定します。</small>
+          </label>
+          <label>
+            1日の自由視聴時間の初期値（自分で決める）
+            <select name="dailyBudgetMin"></select>
+            <small id="budget-note">この時間までは暇つぶし動画も普通に見られます（学習動画は数えません）。超えた分から色あせ・通知・広告が始まり、タブを開き直しても戻りません。
+              今日の時間は、サイトを開いたときの画面や、視聴中の左下「⏱ 残り◯分」から変えられます（すぐ有効・変更は記録されます）。
+              ここでの初期値は、<strong>短くする</strong>変更はすぐ（今日の時間を決めたあとなら明日から）、<strong>長くする</strong>変更は明日から有効です。</small>
+          </label>
+
+          <details>
+            <summary>もっと自分ごとにする（任意）</summary>
+            <label>
+              理想の未来の自分
+              <input name="idealText" placeholder="例：英語で研究発表をしている自分" />
+            </label>
+            <label>
+              過去に頑張っていた自分
+              <input name="pastEffort" placeholder="例：受験期に毎日机に向かっていた" />
+            </label>
+            <label>
+              自分の時給（円）
+              <input name="hourlyWage" type="text" inputmode="numeric" />
+              <small>「時間の明細書」の広告で、見ていた時間をお金に換算するときに使います。書き出すデータには入りません。</small>
+            </label>
+          </details>
+
+          <!-- 発表用。友人に試してもらう間に触られないよう、詳しい設定の中にしまう -->
+          <details>
+            <summary>発表用</summary>
+            <label class="check">
+              <input type="checkbox" name="demoMode" />
+              デモ用倍速モード（劣化・回復が速くなります）
+            </label>
+            <small>試してもらっている間はオフのままにしてください。オンの間の視聴は、普段の記録にも書き出しにも入りません。</small>
+          </details>
+
+          <div class="row">
+            <button type="submit">詳しい設定を保存</button>
+            <span id="saved" class="muted"></span>
+          </div>
+          </details>
+        </form>
+      </section>
+    </main>
+
+    <script src="../shared/config.js"></script>
+    <script src="../shared/store.js"></script>
+    <script src="../shared/copy.js"></script>
+    <script src="../shared/goal-picker.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,13 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Dopa Guard（仮）",
-  "version": "0.1.0",
-  "description": "見すぎるほど、世界がつまらなくなるブラウザ。ショート動画やSNSの無意識スクロールを減らす拡張機能。",
-  "permissions": ["storage"],
+  "version": "1.0.1",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsk0r192JK9wqcIBf7mrspoVhrs2sRRVq0qXri9qfFIyNWUNvbIbkVcI2yC832R13s5kjiFtIrg5a4O7cv6Y3ZnUw5WVlKzvbO2AdHCY5YBr0m+gZn7a4BAmoq5XNtBTxkwae/E6rM8iWI1/DuT8O+GeJIPpzPzgrRxWkmiI4Ey3G6vLSv7sr8Gk3KbeL9QzVa0PkEbjH3ZoOpXogi+kctiyINpfVwMz0kHHzGOtIN5mq99+65eC7gMSKrQUdn+GAH1/SZ8Kjhi8uuDHd3KwfsG88/aSL2M1Hzlos/67uEsMHebE8zaToYHck2+xs8VPC7753/9fmBumLW3klZSRf7QIDAQAB",
+  "description": "見すぎるほど世界がつまらなくなり、理想と過去の自分があなたを現実へ連れ戻す。ショート動画・SNS の無意識視聴を減らす拡張機能。",
+  "permissions": [
+    "storage",
+    "unlimitedStorage"
+  ],
   "host_permissions": [
     "https://www.youtube.com/*",
+    "https://m.youtube.com/*",
     "https://www.tiktok.com/*",
     "https://x.com/*",
+    "https://twitter.com/*",
     "https://www.instagram.com/*"
   ],
   "background": {
@@ -17,15 +23,44 @@
     {
       "matches": [
         "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
         "https://www.tiktok.com/*",
         "https://x.com/*",
+        "https://twitter.com/*",
         "https://www.instagram.com/*"
       ],
-      "js": ["shared/config.js", "content/content.js"],
-      "css": ["content/content.css"],
+      "js": [
+        "shared/config.js",
+        "shared/store.js",
+        "shared/copy.js",
+        "content/core.js",
+        "content/styles.js",
+        "content/detector.js",
+        "content/degrade.js",
+        "content/ad.js",
+        "content/unlock.js",
+        "content/budget.js",
+        "content/main.js"
+      ],
       "run_at": "document_idle"
     }
   ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "assets/*"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://www.tiktok.com/*",
+        "https://x.com/*",
+        "https://twitter.com/*",
+        "https://www.instagram.com/*"
+      ]
+    }
+  ],
+  "options_page": "options/options.html",
   "action": {
     "default_title": "Dopa Guard",
     "default_popup": "popup/popup.html"
