@@ -20,3 +20,6 @@ dist/
 # *.json にすると manifest.json 以外の設定ファイルまで黙って無視されるので、書き出しファイルの名前だけにする
 *.csv
 dopa-guard_*.json
+
+# 発表スライド（手元だけで使う。GitHub には上げない）
+presentation/
